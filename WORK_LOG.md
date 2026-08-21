@@ -2,6 +2,23 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-21 — Committed + pushed; deploy handed back
+
+`f54bf87` on main (via feat/assignments, ff-merged). 41/41 server tests pass,
+client builds clean. `server/trmnl/sample-payload.json` left untracked on
+purpose — it predates this session and its shape no longer matches the payload.
+
+DEPLOY NOT DONE: ssh to miniserver fails with "No ED25519 host key is known"
+(resolves to 192.168.50.149, nothing matching in known_hosts). Accepting a host
+key is a trust decision, so it was left to Brian rather than passed
+-o StrictHostKeyChecking=accept-new. Deploy is:
+  git pull && docker compose up -d --build
+`--build` is required — container code is BAKED at image build, so a git pull on
+the host alone changes nothing. Migrations v95/v96 run automatically at boot
+(db.js calls runMigrations) and are additive/idempotent.
+
+**Files changed:** none (release)
+
 ### 2026-08-21 — TRMNL: two assignments per kid, big and centred
 
 The chore block went from two columns of six small names to at most TWO, side by
