@@ -8,10 +8,16 @@
 client builds clean. `server/trmnl/sample-payload.json` left untracked on
 purpose — it predates this session and its shape no longer matches the payload.
 
-DEPLOY NOT DONE: ssh to miniserver fails with "No ED25519 host key is known"
-(resolves to 192.168.50.149, nothing matching in known_hosts). Accepting a host
-key is a trust decision, so it was left to Brian rather than passed
--o StrictHostKeyChecking=accept-new. Deploy is:
+DEPLOY NOT DONE. Two blockers, one now cleared:
+  1. CLEARED — miniserver's host key was unknown (genuine first connection, not
+     a changed key; no prior entry for host or IP). Keys scanned and added to
+     known_hosts. ED25519 SHA256:AfKwHz0EbOODIzUDvaJa4vpw4Un2iSexgfODeSY8U+A
+  2. BLOCKING — `Permission denied (publickey,password,keyboard-interactive)`.
+     There is NO ssh key on this Mac at all: no ~/.ssh/*.pub, agent empty, every
+     default key path tried and missing. Only password auth remains, which is
+     not something Claude does. Fix once with:
+       ssh-keygen -t ed25519 -C bhogan@mac && ssh-copy-id miniserver
+     After that a deploy can be run from here. Deploy is:
   git pull && docker compose up -d --build
 `--build` is required — container code is BAKED at image build, so a git pull on
 the host alone changes nothing. Migrations v95/v96 run automatically at boot
