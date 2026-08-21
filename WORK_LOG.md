@@ -1,5 +1,188 @@
 # Work Log
 
+## Session Start: 2026-08-21 09:49 EDT (morning)
+
+### 2026-08-21 — TRMNL: two assignments per kid, big and centred
+
+The chore block went from two columns of six small names to at most TWO, side by
+side, bullet-separated, 22px bold, centred in the gap between the badges and the
+activity line. CHORE_NAMES 6 -> 2.
+
+The zone is `flex:1` with `min-height:62px`. The flex is what lets it soak up the
+leftover height and centre in it; the min-height is what keeps every cell's
+DEMAND identical, which is what actually governs row height — measured 379/379
+with the zone growing to 116px in all five cells. 62px is two lines' worth on
+purpose: a long pair wraps to 57px and still does not change the demand, so
+wrapping cannot make the grid ragged. Checked realistic pairs — through
+"Kid bathroom / Dinner Table" everything fits on one line.
+
+**Files changed:** `server/trmnl/dashboard.liquid`,
+`server/src/services/trmnlService.js`
+
+### 2026-08-21 — Fix: Delete on an assignment did nothing
+
+Reported as "clicking delete but it doesn't work". Server DELETE was fine (200,
+row soft-deleted) and so was the handler — with window.confirm stubbed to true
+the whole flow ran. The blocker was `confirm()` itself: browsers offer "prevent
+this page from creating additional dialogs" after repeated dialogs, and once
+ticked confirm() silently returns false, so the button looks dead until reload.
+Some embedded browsers suppress it outright (relevant for HappyWeb on the iPad).
+
+Replaced with an in-app Modal confirm. Verified with `window.confirm = () => false`
+still in place: dialog appears, DELETE fires, card goes. NOTE: 9 other pages
+still use native confirm() and share this failure mode.
+
+**Files changed:** `client/src/pages/SettingsAssignmentsPage.jsx`
+
+### 2026-08-21 — Finding: pair rotation is a round-robin, needs a "crew" model
+
+Follow-up to the pairing finding below. Rotating PAIRS (rather than slots) does
+work and is the classic round-robin: 4 kids split into two pairs in exactly 3
+ways (a 1-factorization of K4), so the schedule is a 6-day cycle. Over one cycle
+every kid partners each of the other three twice and does each job 3 times —
+perfectly fair.
+
+Proven by exhaustive search (46,656 combinations): ZERO schedules both alternate
+jobs strictly for all four kids AND use all 6 pairings. If everyone alternates,
+each kid's job is fixed by day parity, so the same pair is on Floor every even
+day — only 2 pairings ever occur. Real trade-off, not a bug:
+  - allow the same pairing two days running  -> max 2 days on one job
+  - forbid back-to-back repeat pairings      -> max 3 days on one job
+
+Also brute-forced all 64 ordered pools x offsets: the schedule is NOT
+reproducible by independent per-slot "advance to next kid" rotations, so
+per-assignment rotation pools would not deliver this either. It needs a new
+concept — a crew (set of kids + set of jobs) whose arrangement is a pure
+function of the day index, which keeps the existing no-cron/no-drift property.
+
+**Files changed:** none (analysis)
+
+### 2026-08-21 — Finding: uniform rotation can never vary who pairs with whom
+
+Design analysis only, no code changed. Wanted: Dinner Floor + Dinner Table each
+done by a pair, Daniel and Ellie always on one, Charlie and Mikey filling the
+other slot — with the PARTNER varying.
+
+Simulated it: this is impossible with rotation as built, and not because of a
+bug. If two slots step at the same rate through pools of the same size, their
+relative offset is invariant, so the pairing is frozen forever. Four slots
+rotating daily through all four kids gives Daniel + Charlie every single day,
+for good. Adding per-assignment rotation pools does NOT fix it on its own —
+[Daniel,Ellie] and [Charlie,Mikey] both stepping daily is still lockstep.
+
+The lockstep has to be broken on one side. Either pin the leads (Daniel always
+Floor, Ellie always Table) and rotate only the helpers, or run the leads weekly
+against helpers daily. Both give Daniel alternating Charlie/Mikey.
+
+Blocker for either: rotation walks ALL active kids, so a slot cannot be
+restricted to just Charlie and Mikey. Needs a per-assignment rotation pool
+(join table, default = all kids). Also needs two rows per job, since an
+assignment has one owner.
+
+**Files changed:** none (analysis)
+
+### 2026-08-21 — Assignments can rotate daily or weekly
+
+An assignment can now hand itself to the next kid in Family & Chores order,
+daily or weekly (weekly flips Sunday 00:00). Migration v96 adds `rotation`
+('none'|'daily'|'weekly') and `rotation_anchor` — the period the current
+`user_id` is correct for.
+
+Rotation is applied LAZILY on read (`services/assignmentRotation.js`), not by a
+cron. A midnight job silently skips a rotation whenever the box is rebooting,
+and nothing notices afterward. Instead each read advances by however many whole
+periods have elapsed, so a week offline still lands on the same kid it would
+have. Called from GET /assignments and from buildDashboardPayload — the TRMNL
+push may be the only thing that reads a family's assignments all day.
+
+Verified: Sat->Sun is the only weekly flip; DST spring-forward still counts 2
+days not 1; 3 weeks offline with 2 kids advanced the odd number of steps; re-run
+is idempotent; `none` untouched. API: bad cadence 400, rename-without-rotation
+preserves cadence, pool-return clears the anchor.
+
+A hand-move re-anchors to the CURRENT period, not a fresh one — drop a weekly
+assignment on someone Wednesday and it still moves Sunday, because "changes
+Sunday midnight" is the rule.
+
+UI: cadence picker in the edit modal (edit-only; rotation is inert in the pool
+and says so), and a badge on rotating cards. Badge had to stack UNDER the name —
+side by side it truncated "Dishwasher" to "D." in a narrow kid column.
+
+**Files changed:** `server/src/db/migrations.js`,
+`server/src/services/assignmentRotation.js` (new),
+`server/src/routes/assignments.js`, `server/src/services/trmnlService.js`,
+`client/src/pages/SettingsAssignmentsPage.jsx`
+
+### 2026-08-21 — Assignments: weekly chore ownership, drag-and-drop
+
+New feature, separate from daily chores by design. `assignments` (migration v95)
+is family-scoped with a nullable `user_id` — NULL means the unassigned pool, and
+`ON DELETE SET NULL` returns an assignment there if a kid is removed rather than
+deleting the parent's definition. Ownership only: no chore_logs, no tickets, no
+completion, no weekly reset. It stays with a kid until dragged elsewhere.
+
+`routes/assignments.js` (CRUD + `/assign` + `/reorder`) mounted under
+`/api/family`. Every write is family-scoped in the WHERE clause, and `/assign`
+re-checks the target user's family so a borrowed kid id 404s. Verified: cross-
+family assign 404, no-auth 401, unknown id 404, `reorder` resolving ahead of
+`:id`. `/settings/assignments` is a dnd-kit board — pool column plus one column
+per kid, optimistic move with rollback. Added to both the Settings cards and the
+sidebar nav.
+
+Also wired the TRMNL block that was inert: `trmnlService` now sends `chores` as
+a flat name list (cap 6), and the payload trimmer sheds chores first. Verified
+end to end — dragging Kitty onto Kid B moved it in the DB and showed up in the
+next payload build.
+
+Follow-ups: the add button now uses the shared bordered-pill + `faPlus` pattern
+(three other Settings pages use that exact class string; `faSquarePlus` was a
+Common-Chores-only outlier I had copied). Nav needed THREE registrations, not
+one -- Settings cards, desktop sidebar, and the mobile More sheet's separate
+`allMobileItems` list in Layout.jsx.
+
+Known gap: the reorder endpoint + API client exist but the page does not call
+them yet, so ordering is creation order.
+
+**Files changed:** `server/src/db/migrations.js`,
+`server/src/routes/assignments.js` (new), `server/src/app.js`,
+`server/src/services/trmnlService.js`, `client/src/api/assignments.api.js` (new),
+`client/src/pages/SettingsAssignmentsPage.jsx` (new), `client/src/App.jsx`,
+`client/src/pages/SettingsPage.jsx`, `client/src/components/shared/Layout.jsx`
+
+### 2026-08-21 — TRMNL dashboard: header bands, 4-up badges, even rows
+
+Each user cell now opens with a full-bleed gray header band, badge rings dropped
+72px -> 60px so they sit 4 across, and each zone is capped at one row (`limit: 4`)
+so a cell shows at most two rows: in-progress, dotted rule, earned. The
+family-name `title_bar` is gone. `TOP_TILES`/`DONE_TILES` moved 6/3 -> 4/4 so the
+payload stops carrying tiles the markup would discard (worst case now 1.7KB of
+TRMNL's 2KB cap).
+
+Two layout fixes, both measured in a local render against TRMNL's real CSS
+(`screen--v2`, 1040x780): the activity line never actually pinned to the bottom
+because the `<td>` had no height, so its `height:100%` child collapsed. And
+`height:100%` on the `<td>` — the obvious fix — made every cell demand the whole
+table height, so the renderer gave all the surplus to row 1 (495/264). `height:1px`
+plus a `min-height:149px` reservation on the badge zone gets even 379/379 rows
+with the pin intact; `height:%` on `<tr>` does nothing.
+
+Also prototyped a per-kid chore list below the badges: two columns of three,
+plain 17px names, no checkbox and no done state. Reserved at 90px so it does not
+unbalance the rows (still 379/379). Rendered under Daniel with Dishwasher/Floor/
+Kitty and Kid bathroom/Vacuum/Laundry. Columns are two loops, the second with
+`offset: 3` -- flex-wrap fills ACROSS rows and would put entry 2 atop column 2.
+
+The block is INERT until trmnlService sends `u.chores` as a flat name list;
+until then it just reserves blank space. Wiring it is a `chore_logs ->
+chore_templates` join. The aggregate broom ring in the badge row is now
+redundant with the list and should probably go.
+
+Liquid gotcha caught along the way: `{% if c[1] %}` ticked every chore off,
+because Liquid counts 0 as truthy (only false/nil are falsy).
+
+**Files changed:** `server/trmnl/dashboard.liquid`,
+`server/src/services/trmnlService.js`
+
 ## Session Start: 2026-08-06 10:06 EDT (morning)
 
 ### 2026-08-06 — Earned badges let go of their slot, then clear out

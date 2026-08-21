@@ -3,29 +3,69 @@
 
   Inline styles only (no style block, no CSS grid). The outer 3x2 grid is a TABLE
   (table-layout:fixed) -- robust on TRMNL's renderer and immune to the framework
-  .layout flex/justify-content rules that wrapped a flexbox grid raggedly. Each
-  cell fills full height: avatar + first name, tickets (left) + money (right), a
-  4-across flex row of conic-gradient progress rings (chores + task sets, 8 max),
-  and a latest-activity line pinned to the bottom. Last row padded with empties.
+  .layout flex/justify-content rules that wrapped a flexbox grid raggedly.
+
+  Cell anatomy, top to bottom:
+    - a full-bleed gray header band (avatar + first name, tickets/money at right)
+    - a body that flexes to fill: at most TWO rows of badge rings, 4 across --
+      one row of in-progress, a dotted rule, one row of earned. The `limit: 4`
+      on each loop is the display guarantee; TOP_TILES/DONE_TILES in
+      trmnlService.js are set to 4/4 so the payload carries no tile that the
+      markup would then throw away.
+    - up to two assignment names, side by side, centred in the leftover space
+    - a latest-activity line pinned to the very bottom of the cell
+
+  No `title_bar` -- the family-name footer is intentionally omitted so the grid
+  gets the device's full height.
+
+  Even 50/50 grid rows take TWO things, both load-bearing (measured, not guessed):
+
+  1. `height:1px` on each <td>, NOT `height:100%`. At 100% every cell demands the
+     whole table height and the renderer hands all the surplus to row 1 (measured
+     495/264 on a 5-person family). At 1px the rows split evenly -- and the child
+     div's `height:100%` still resolves against the used row height, so the
+     bottom-pinned activity line keeps working. `height:%` on <tr> does nothing
+     at all; a table sizes rows by content demand.
+  2. `min-height` on BOTH the badge zone (149px) and the chore zone (62px), each
+     sized to its own maximum -- badges: one 60px ring row + 8px margin, then the
+     13px rule/margin and a second such row; chores: two 28.6px lines, so that a
+     long pair of names wrapping cannot change the cell's demand. The chore zone
+     is `flex:1` ON TOP of that min: the flex soaks up the leftover height and
+     centres the text in it, while the min-height is what keeps every cell's
+     DEMAND equal. Surplus is shared out in proportion to content demand, so
+     every cell must demand the same height; without the badge reservation the
+     rows land at 448/310. Any new per-user section needs the same treatment, or
+     the grid goes ragged again -- that is why every loop carries a `limit`.
+
+  `u.chores` is a flat list of NAMES: [ 'Dishwasher', 'Floor' ]. At most TWO are
+  shown, side by side, bullet-separated and centred in the space between the
+  badges and the activity line. No done/undone state by design.
+
+  The bottom pin rides on that same <td> height: the cell's child div is
+  `height:100%`, which resolves against the row height and gives `margin-top:auto`
+  the slack it needs. Leave the <td> height off entirely and the child collapses
+  to content height and the pin dies. Last row padded with empty cells.
 
   NOTE: literal glyphs are written as HTML numeric entities (&#127903; etc.) so the
   source stays pure ASCII -- avatar/task emoji come from the data, not the markup.
 
   Data (server/src/services/trmnlService.js, kept under TRMNL's 2KB webhook cap):
     { family_name, users: [ { name, emoji, initial, is_parent, money,
-      money_negative, tickets, tiles:[{emoji,pct}], latest } ] }
+      money_negative, tickets, tiles:[], done:[], latest } ] }
+  Tiles are compact ARRAYS, not objects -- hence t[0]/t[1]/t[2] below:
+    badge tile: [badge_id, pct]      emoji tile: [emoji, pct, 1]
 {% endcomment %}
 
 <div class="layout" style="height:100%;">
   <table style="width:100%;height:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #000;">
     <tr>
     {% for u in users %}
-      <td style="width:33.33%;border:1px solid #000;padding:0;vertical-align:top;">
-        <div style="display:flex;flex-direction:column;height:100%;box-sizing:border-box;padding:10px 12px;">
+      <td style="width:33.33%;height:1px;border:1px solid #000;padding:0;vertical-align:top;">
+        <div style="display:flex;flex-direction:column;height:100%;box-sizing:border-box;">
 
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div style="width:48px;height:48px;flex:0 0 48px;border:2px solid #000;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;">{% if u.emoji and u.emoji != '' %}{{ u.emoji }}{% else %}{{ u.initial }}{% endif %}</div>
-          <span style="flex:1 1 auto;min-width:0;font-size:24px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ u.name | split: ' ' | first }}{% if u.is_parent %} <span style="font-size:13px;font-weight:normal;color:#5a5a5a;">grown-up</span>{% endif %}</span>
+        <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#dcdcdc;border-bottom:2px solid #000;padding:8px 12px;">
+          <div style="width:48px;height:48px;flex:0 0 48px;border:2px solid #000;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;">{% if u.emoji and u.emoji != '' %}{{ u.emoji }}{% else %}{{ u.initial }}{% endif %}</div>
+          <span style="flex:1 1 auto;min-width:0;font-size:24px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ u.name | split: ' ' | first }}{% if u.is_parent %} <span style="font-size:13px;font-weight:normal;color:#4a4a4a;">grown-up</span>{% endif %}</span>
           {% unless u.is_parent %}
           <div style="flex:0 0 auto;text-align:right;font-size:18px;font-weight:bold;line-height:1.25;">
             <div>{{ u.tickets }} &#127903;</div>
@@ -34,18 +74,21 @@
           {% endunless %}
         </div>
 
+        <div style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:10px 12px;">
+
+        <div style="flex:0 0 auto;min-height:149px;">
         {% if u.tiles.size > 0 or u.done.size > 0 %}
           {% if u.tiles.size > 0 %}
-            <div style="display:flex;flex-wrap:wrap;margin-top:12px;">
-              {% for t in u.tiles %}
-                <div style="width:33.33%;box-sizing:border-box;display:flex;justify-content:center;margin-bottom:10px;">
-                  <div style="position:relative;width:72px;height:72px;">
+            <div style="display:flex;flex-wrap:wrap;">
+              {% for t in u.tiles limit: 4 %}
+                <div style="width:25%;box-sizing:border-box;display:flex;justify-content:center;margin-bottom:8px;">
+                  <div style="position:relative;width:60px;height:60px;">
                     {% assign arc = t[1] | times: 1.0681 %}{% assign off = 106.81 | minus: arc %}
                     <svg viewBox="0 0 40 40" style="position:absolute;top:0;left:0;width:100%;height:100%;">
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#cfcfcf" stroke-width="3"></circle>
-                      {% if t[1] > 0 %}<circle cx="20" cy="20" r="17" fill="none" stroke="#000000" stroke-width="3" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="{{ off }}" transform="rotate(-90 20 20)"></circle>{% endif %}
+                      <circle cx="20" cy="20" r="17" fill="none" stroke="#cfcfcf" stroke-width="3.5"></circle>
+                      {% if t[1] > 0 %}<circle cx="20" cy="20" r="17" fill="none" stroke="#000000" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="106.81" stroke-dashoffset="{{ off }}" transform="rotate(-90 20 20)"></circle>{% endif %}
                     </svg>
-                    <div style="position:absolute;top:11px;left:11px;right:11px;bottom:11px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;">{% if t[2] %}{% if t[1] == 100 %}&#10003;{% else %}{{ t[0] }}{% endif %}{% else %}<img class="image" src="https://dash.straychips.com/api/uploads/badges/by-id/{{ t[0] }}" style="width:100%;height:100%;object-fit:cover;display:block;">{% endif %}</div>
+                    <div style="position:absolute;top:9px;left:9px;right:9px;bottom:9px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:25px;line-height:1;">{% if t[2] %}{% if t[1] == 100 %}&#10003;{% else %}{{ t[0] }}{% endif %}{% else %}<img class="image" src="https://dash.straychips.com/api/uploads/badges/by-id/{{ t[0] }}" style="width:100%;height:100%;object-fit:cover;display:block;">{% endif %}</div>
                   </div>
                 </div>
               {% endfor %}
@@ -53,24 +96,34 @@
           {% endif %}
           {% if u.done.size > 0 %}
             <div style="display:flex;flex-wrap:wrap;margin-top:4px;padding-top:8px;border-top:1px dotted #cfcfcf;">
-              {% for t in u.done %}
-                <div style="width:33.33%;box-sizing:border-box;display:flex;justify-content:center;margin-bottom:10px;">
-                  <div style="position:relative;width:72px;height:72px;">
+              {% for t in u.done limit: 4 %}
+                <div style="width:25%;box-sizing:border-box;display:flex;justify-content:center;margin-bottom:8px;">
+                  <div style="position:relative;width:60px;height:60px;">
                     <svg viewBox="0 0 40 40" style="position:absolute;top:0;left:0;width:100%;height:100%;">
-                      <circle cx="20" cy="20" r="17" fill="none" stroke="#000000" stroke-width="3"></circle>
+                      <circle cx="20" cy="20" r="17" fill="none" stroke="#000000" stroke-width="3.5"></circle>
                     </svg>
-                    <div style="position:absolute;top:11px;left:11px;right:11px;bottom:11px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:30px;line-height:1;">{% if t[2] %}&#10003;{% else %}<img class="image" src="https://dash.straychips.com/api/uploads/badges/by-id/{{ t[0] }}" style="width:100%;height:100%;object-fit:cover;display:block;">{% endif %}</div>
+                    <div style="position:absolute;top:9px;left:9px;right:9px;bottom:9px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:25px;line-height:1;">{% if t[2] %}&#10003;{% else %}<img class="image" src="https://dash.straychips.com/api/uploads/badges/by-id/{{ t[0] }}" style="width:100%;height:100%;object-fit:cover;display:block;">{% endif %}</div>
                   </div>
                 </div>
               {% endfor %}
             </div>
           {% endif %}
         {% else %}
-          <div style="margin-top:8px;color:#666;font-size:15px;">All clear &#10024;</div>
+          <div style="color:#666;font-size:15px;">All clear &#10024;</div>
         {% endif %}
+        </div>
+
+        <div style="flex:1 1 auto;min-height:62px;display:flex;align-items:center;justify-content:center;">
+          {% if u.chores.size > 0 %}
+            <div style="width:100%;text-align:center;font-size:22px;line-height:1.3;font-weight:bold;">
+              {% for c in u.chores limit: 2 %}{% unless forloop.first %}<span style="font-weight:normal;color:#8a8a8a;">&nbsp;&bull;&nbsp;</span>{% endunless %}{{ c }}{% endfor %}
+            </div>
+          {% endif %}
+        </div>
 
         <div style="margin-top:auto;padding-top:10px;border-top:1px dotted #aaa;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;{% if u.latest == '' %}color:#999;{% endif %}">{% if u.latest != '' %}{{ u.latest | truncate: 48 }}{% else %}&mdash;{% endif %}</div>
 
+        </div>
         </div>
       </td>
       {% assign m = forloop.index | modulo: 3 %}
@@ -79,14 +132,8 @@
     {% assign rem = users.size | modulo: 3 %}
     {% if rem > 0 %}
       {% assign pad = 3 | minus: rem %}
-      {% for i in (1..pad) %}<td style="width:33.33%;border:1px solid #000;"></td>{% endfor %}
+      {% for i in (1..pad) %}<td style="width:33.33%;height:1px;border:1px solid #000;"></td>{% endfor %}
     {% endif %}
     </tr>
   </table>
-</div>
-
-<div class="title_bar">
-  <img class="image" src="https://trmnl.com/images/plugins/trmnl--render.svg">
-  <span class="title">{{ family_name }}</span>
-  <span class="instance">Tasks &amp; money</span>
 </div>

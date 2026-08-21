@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faGear, faUsers, faClipboardCheck, faTrophy, faArrowsRotate, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
+import { faGear, faUsers, faClipboardCheck, faTrophy, faArrowsRotate, faShieldHalved, faListCheck } from '@fortawesome/free-solid-svg-icons';
 import { useFamilySettings } from '../context/FamilySettingsContext.jsx';
 import { familyApi } from '../api/family.api.js';
 import DeviceTokensCard from '../components/settings/DeviceTokensCard.jsx';
@@ -14,6 +14,12 @@ function buildSettingsCards(choresLabel) {
     icon:        faUsers,
     label:       `Family & ${choresLabel}`,
     description: 'Add or manage parents and kids.',
+  },
+  {
+    to:          '/settings/assignments',
+    icon:        faListCheck,
+    label:       'Assignments',
+    description: 'Chores each kid is in charge of. Drag one onto a kid.',
   },
   {
     to:          '/settings/tasks',

@@ -1,13 +1,15 @@
 import db from '../db/db.js';
 import { getOrGenerateLogs } from './choreService.js';
 import { localDateISO } from '../utils/dateHelpers.js';
+import { applyRotations } from './assignmentRotation.js';
 
 // Throttle: push at most once every 5 minutes per family
 const lastPushByFamily = new Map();
 const THROTTLE_MS = 5 * 60 * 1000;
 
-const TOP_TILES = 6;  // in-progress/not-started zone (top 2 rows of the 3x3)
-const DONE_TILES = 3; // completed-badge zone (bottom row), newest completion first
+const TOP_TILES = 4;  // in-progress/not-started zone (one row of 4 in the markup)
+const DONE_TILES = 4; // completed-badge zone (one row of 4), newest completion first
+const CHORE_NAMES = 2; // weekly assignments (two side by side in the markup)
 
 function formatCents(cents) {
   const n = cents || 0;
@@ -87,6 +89,25 @@ export function buildDashboardPayload(familyId) {
   const memberIds = rows.map((r) => r.id);
   const tasksByUser = {};
 
+  // Catch up rotations here too: the dashboard pushes on a timer and may well
+  // be the only thing that reads a family's assignments all day.
+  applyRotations(familyId);
+
+  // Weekly assignments (routes/assignments.js) -- ownership only, so all the
+  // markup needs is the name. CHORE_NAMES caps it at what dashboard.liquid can
+  // actually show side by side; the rest would be dropped anyway.
+  const assignmentsByUser = {};
+  if (memberIds.length > 0) {
+    const ph = memberIds.map(() => '?').join(',');
+    for (const a of db.prepare(`
+      SELECT user_id, name FROM assignments
+      WHERE user_id IN (${ph}) AND is_active = 1
+      ORDER BY sort_order ASC, id ASC
+    `).all(...memberIds)) {
+      (assignmentsByUser[a.user_id] ||= []).push(a.name);
+    }
+  }
+
   if (memberIds.length > 0) {
     const ph = memberIds.map(() => '?').join(',');
 
@@ -163,6 +184,7 @@ export function buildDashboardPayload(familyId) {
       tickets: r.ticket_balance,
       tiles,
       done,
+      chores: (assignmentsByUser[r.id] || []).slice(0, CHORE_NAMES),
       latest,
     };
   });
@@ -177,14 +199,15 @@ export function buildDashboardPayload(familyId) {
   if (bodyLen() > CAP) {
     for (const u of users) u.latest = (u.latest || '').slice(0, 24);
   }
-  const tileCount = (u) => u.tiles.length + u.done.length;
+  const tileCount = (u) => u.tiles.length + u.done.length + u.chores.length;
   while (bodyLen() > CAP) {
     let fullest = null;
     for (const u of users) {
       if (tileCount(u) && (!fullest || tileCount(u) > tileCount(fullest))) fullest = u;
     }
     if (!fullest) break;
-    if (fullest.done.length) fullest.done.pop();
+    if (fullest.chores.length) fullest.chores.pop();
+    else if (fullest.done.length) fullest.done.pop();
     else fullest.tiles.pop();
   }
   return payload;

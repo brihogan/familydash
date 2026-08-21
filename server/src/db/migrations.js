@@ -1088,4 +1088,35 @@ export function runMigrations(db) {
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_guest_sessions_family_slug ON guest_sessions(family_id, slug)`);
   } catch (_) {}
 
+
+  // v95: weekly "assignments" -- a chore a kid is in charge of for the week.
+  // Deliberately NOT a daily chore: no chore_logs row, no ticket payout, no
+  // days_of_week, no completion state. It is pure ownership, and it stays put
+  // until a parent moves it. user_id NULL means the assignment is sitting in
+  // the unassigned pool; ON DELETE SET NULL returns it there if a kid is
+  // removed, rather than silently deleting the parent's chore definition.
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS assignments (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        family_id  INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+        name       TEXT    NOT NULL,
+        user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active  INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_assignments_family ON assignments(family_id)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_assignments_user ON assignments(user_id)`);
+  } catch (_) {}
+
+
+  // v96: rotation on an assignment -- 'none' | 'daily' | 'weekly'. Weekly flips
+  // at Sunday 00:00. rotation_anchor is the period the current user_id is
+  // correct for; services/assignmentRotation.js advances lazily on read, so a
+  // server that was off at midnight still lands on the right kid.
+  try { db.exec(`ALTER TABLE assignments ADD COLUMN rotation TEXT NOT NULL DEFAULT 'none'`); } catch (_) {}
+  try { db.exec(`ALTER TABLE assignments ADD COLUMN rotation_anchor TEXT`); } catch (_) {}
+
 }

@@ -5,8 +5,7 @@ import {
   faHouse, faTrophy, faTachographDigital, faBroom,
   faPiggyBank, faTicket, faUsers, faScroll, faRightFromBracket,
   faMedal, faClipboardCheck, faGear, faInbox, faMoneyBillWave, faPeopleRoof, faShieldHalved,
-  faArrowsRotate, faRocket, faAnglesLeft, faAnglesRight, faEllipsis, faXmark, faPlus,
-} from '@fortawesome/free-solid-svg-icons';
+  faArrowsRotate, faRocket, faAnglesLeft, faAnglesRight, faEllipsis, faXmark, faPlus, faListCheck } from '@fortawesome/free-solid-svg-icons';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { useFamilySettings } from '../../context/FamilySettingsContext.jsx';
@@ -465,6 +464,10 @@ export default function Layout() {
             <FontAwesomeIcon icon={faUsers} className="w-4 shrink-0" />
             <Lbl>Family &amp; {choresLabel}</Lbl>
           </NavLink>
+          <NavLink to="/settings/assignments" className={navClass} onClick={close} title="Assignments">
+            <FontAwesomeIcon icon={faListCheck} className="w-4 shrink-0" />
+            <Lbl>Assignments</Lbl>
+          </NavLink>
           {useSets && (
             <NavLink to="/settings/tasks" className={navClass} onClick={close} title="Set Management">
               <FontAwesomeIcon icon={faClipboardCheck} className="w-4 shrink-0" />
@@ -617,6 +620,7 @@ export default function Layout() {
       }
       all.push({ key: 'settings', icon: faGear, label: 'Settings', to: '/settings', section: 'settings' });
       all.push({ key: 'family', icon: faUsers, label: `Family & ${choresLabel}`, to: '/settings/users', section: 'settings' });
+      all.push({ key: 'assignments', icon: faListCheck, label: 'Assignments', to: '/settings/assignments', section: 'settings' });
       if (useSets) all.push({ key: 'set-mgmt', icon: faClipboardCheck, label: 'Set Mgmt', to: '/settings/tasks', section: 'settings' });
       if (useBadges) all.push({ key: 'badge-lib', icon: faShieldHalved, label: 'Badge Library', to: '/settings/badges', section: 'settings' });
       if (useTickets) all.push({ key: 'rewards', icon: faTrophy, label: 'Rewards', to: '/rewards', section: 'settings' });

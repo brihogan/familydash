@@ -23,6 +23,7 @@ import badgesRouter from './routes/badges.js';
 import aiTutorRouter from './routes/aiTutor.js';
 import inboxRouter from './routes/inbox.js';
 import commonChoresRouter from './routes/commonChores.js';
+import assignmentsRouter from './routes/assignments.js';
 import adminRouter from './routes/admin.js';
 import turnsRouter from './routes/turns.js';
 import claudeRouter, { appsRouter, appsSubdomainApp } from './routes/claude.js';
@@ -118,6 +119,7 @@ app.use('/api/family', rewardsRouter);
 app.use('/api/family', activityRouter);
 app.use('/api/family', taskSetsRouter);
 app.use('/api/family', commonChoresRouter);
+app.use('/api/family', assignmentsRouter);
 
 app.use('/api/dashboard', dashboardRouter);
 

@@ -35,6 +35,7 @@ import DisplayPage from './pages/DisplayPage.jsx';
 import InboxPage from './pages/InboxPage.jsx';
 import InboxKidPage from './pages/InboxKidPage.jsx';
 import SettingsCommonChoresPage from './pages/SettingsCommonChoresPage.jsx';
+import SettingsAssignmentsPage from './pages/SettingsAssignmentsPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
 import AdminRoute from './components/shared/AdminRoute.jsx';
 import SettingsTurnsPage from './pages/SettingsTurnsPage.jsx';
@@ -107,6 +108,7 @@ export default function App() {
                 <Route path="/settings/users" element={<SettingsUsersPage />} />
                 <Route path="/settings/users/:userId" element={<SettingsUserDetailPage />} />
                 <Route path="/settings/common-chores" element={<SettingsCommonChoresPage />} />
+                <Route path="/settings/assignments" element={<SettingsAssignmentsPage />} />
                 <Route path="/settings/chores" element={<SettingsChoresPage />} />
                 <Route path="/settings/chores/:userId" element={<SettingsChoresPage />} />
                 <Route path="/settings/tasks" element={<SettingsTasksPage />} />
