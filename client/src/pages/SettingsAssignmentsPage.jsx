@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faListCheck, faChevronLeft, faPen, faTrash, faPlus, faGripVertical, faRotate,
+  faListCheck, faChevronLeft, faPen, faTrash, faPlus, faGripVertical, faRotate, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import {
   DndContext,
@@ -16,7 +16,6 @@ import {
   pointerWithin,
 } from '@dnd-kit/core';
 import { assignmentsApi } from '../api/assignments.api.js';
-import { familyApi } from '../api/family.api.js';
 import Modal from '../components/shared/Modal.jsx';
 import Avatar from '../components/shared/Avatar.jsx';
 import LoadingSkeleton from '../components/shared/LoadingSkeleton.jsx';
@@ -129,7 +128,7 @@ function DropColumn({ id, title, subtitle, avatar, items, onEdit, onDelete, empt
 export default function SettingsAssignmentsPage() {
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState([]);
-  const [kids, setKids] = useState([]);
+  const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeId, setActiveId] = useState(null);
@@ -139,22 +138,20 @@ export default function SettingsAssignmentsPage() {
   const [rotationDraft, setRotationDraft] = useState('none');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  const [peopleOpen, setPeopleOpen] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor),
   );
 
+  // The roster comes back from the same call as the assignments, so the columns
+  // and the People toggles can never disagree about who takes part.
   const fetchData = async () => {
     try {
-      const [assignData, familyData] = await Promise.all([
-        assignmentsApi.getAll(),
-        familyApi.getFamily(),
-      ]);
-      setAssignments(assignData.assignments);
-      setKids((familyData.members || []).filter(
-        (m) => (m.role === 'kid' || !!m.chores_enabled) && m.is_active !== 0
-      ));
+      const { assignments: rows, members: roster } = await assignmentsApi.getAll();
+      setAssignments(rows);
+      setMembers(roster || []);
     } catch {
       setError('Failed to load assignments.');
     } finally {
@@ -164,6 +161,7 @@ export default function SettingsAssignmentsPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  const kids = members.filter((m) => m.enabled);
   const pool = assignments.filter((a) => a.user_id === null);
   const forKid = (kidId) => assignments.filter((a) => a.user_id === kidId);
   const active = assignments.find((a) => a.id === activeId) || null;
@@ -228,6 +226,19 @@ export default function SettingsAssignmentsPage() {
   // "prevent this page from creating additional dialogs", after which confirm()
   // silently returns false and the delete button looks broken. Some embedded
   // browsers suppress it outright.
+  const toggleMember = async (member) => {
+    const next = !member.enabled;
+    setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, enabled: next } : m)));
+    try {
+      await assignmentsApi.setMember(member.id, next);
+      // Switching someone off returns their assignments to the pool server-side.
+      if (!next) await fetchData();
+    } catch {
+      setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, enabled: !next } : m)));
+      setError('Failed to update who takes part.');
+    }
+  };
+
   const handleDelete = (assignment) => setDeleting(assignment);
 
   const confirmDelete = async () => {
@@ -268,13 +279,22 @@ export default function SettingsAssignmentsPage() {
             stays with them until you move it.
           </p>
         </div>
-        <button
-          onClick={() => { setNameDraft(''); setAddOpen(true); }}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm rounded-lg font-medium transition-colors"
-          aria-label="Add assignment"
-        >
-          <FontAwesomeIcon icon={faPlus} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPeopleOpen(true)}
+            className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm rounded-lg font-medium transition-colors"
+          >
+            <FontAwesomeIcon icon={faUsers} className="mr-2" />
+            People
+          </button>
+          <button
+            onClick={() => { setNameDraft(''); setAddOpen(true); }}
+            className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm rounded-lg font-medium transition-colors"
+            aria-label="Add assignment"
+          >
+            <FontAwesomeIcon icon={faPlus} />
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -316,7 +336,7 @@ export default function SettingsAssignmentsPage() {
             ))}
             {kids.length === 0 && (
               <p className="text-sm text-gray-400 dark:text-gray-500">
-                No kids yet — add one under Family &amp; Chores first.
+                Nobody takes part yet — use People to add someone.
               </p>
             )}
           </div>
@@ -400,6 +420,47 @@ export default function SettingsAssignmentsPage() {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={peopleOpen}
+        onClose={() => setPeopleOpen(false)}
+        title="Who takes part?"
+      >
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+          Only these people get a column, and only they are in the rotation order.
+        </p>
+        <div className="space-y-1">
+          {members.map((m) => (
+            <label
+              key={m.id}
+              className="flex items-center gap-3 rounded-lg px-2 py-2 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700"
+            >
+              <input
+                type="checkbox"
+                checked={!!m.enabled}
+                onChange={() => toggleMember(m)}
+                className="w-4 h-4 accent-brand-500"
+              />
+              <Avatar name={m.name} color={m.avatar_color} emoji={m.avatar_emoji} size="sm" />
+              <span className="flex-1 min-w-0 truncate text-sm font-medium text-gray-900 dark:text-gray-100">
+                {m.name}
+              </span>
+              {m.role === 'parent' && (
+                <span className="text-xs text-gray-400 dark:text-gray-500">grown-up</span>
+              )}
+            </label>
+          ))}
+        </div>
+        <div className="flex justify-end mt-4">
+          <button
+            type="button"
+            onClick={() => setPeopleOpen(false)}
+            className="px-4 py-2 rounded-lg bg-brand-500 text-white font-medium hover:bg-brand-600"
+          >
+            Done
+          </button>
+        </div>
       </Modal>
 
       <Modal

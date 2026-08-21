@@ -1119,4 +1119,13 @@ export function runMigrations(db) {
   try { db.exec(`ALTER TABLE assignments ADD COLUMN rotation TEXT NOT NULL DEFAULT 'none'`); } catch (_) {}
   try { db.exec(`ALTER TABLE assignments ADD COLUMN rotation_anchor TEXT`); } catch (_) {}
 
+
+  // v97: who takes part in assignments. NULL means "decide by role" -- kids in,
+  // grown-ups out -- so a newly added kid is included automatically and a newly
+  // added parent is not, without anyone touching this column. An explicit 0/1
+  // overrides that, which is what the People toggle on /settings/assignments
+  // writes. Deliberately NOT chores_enabled: a parent who does daily chores was
+  // being pulled into assignments by that flag, which is the bug this fixes.
+  try { db.exec(`ALTER TABLE users ADD COLUMN assignments_enabled INTEGER`); } catch (_) {}
+
 }

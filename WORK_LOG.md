@@ -2,6 +2,37 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-21 — Fix: the parent showed up under Assignments
+
+Reported from production. Cause: the page and the rotation both filtered on
+`role = 'kid' OR chores_enabled = 1`, copied from Common Chores where including
+a chore-doing parent IS the point. Brian's parent account has chores enabled, so
+it got a column and sat in the rotation order.
+
+Replaced with explicit opt-in. Migration v97 adds `users.assignments_enabled`,
+nullable: NULL means "decide by role" (kids in, grown-ups out), so a new kid is
+included automatically and a new parent is not, without anyone touching it. An
+explicit 0/1 overrides — that is what the new People modal writes.
+
+The predicate is exported ONCE as `PARTICIPANT_SQL` and used by both the roster
+query and rotationOrder. If those two ever drift, rotation hands an assignment
+to somebody the board does not draw and it silently disappears.
+
+Opting someone out returns their assignments to the pool in the same
+transaction, so nothing is stranded on a column that is no longer rendered.
+GET /assignments now also returns `members`, so the board and the toggles read
+from one source.
+
+Verified against a reproduction of the prod condition (parent with
+chores_enabled=1): parent reports enabled=0, still listed so they can be opted
+in; toggling on adds a column and off removes it; an assignment held by someone
+opted out returns to the pool; rotation order excludes them; bad payload 400;
+cross-family user 404. 41/41 tests pass.
+
+**Files changed:** `server/src/db/migrations.js`,
+`server/src/services/assignmentRotation.js`, `server/src/routes/assignments.js`,
+`client/src/api/assignments.api.js`, `client/src/pages/SettingsAssignmentsPage.jsx`
+
 ### 2026-08-21 — Committed + pushed; deploy handed back
 
 `f54bf87` on main (via feat/assignments, ff-merged). 41/41 server tests pass,

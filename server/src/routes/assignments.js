@@ -3,7 +3,7 @@ import { z } from 'zod';
 import db from '../db/db.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireRole } from '../middleware/requireRole.js';
-import { applyRotations, periodKey } from '../services/assignmentRotation.js';
+import { applyRotations, periodKey, PARTICIPANT_SQL } from '../services/assignmentRotation.js';
 
 const router = Router();
 
@@ -19,6 +19,8 @@ const AssignmentSchema = z.object({
 const AssignSchema = z.object({
   userId: z.number().int().positive().nullable(),
 });
+
+const MemberSchema = z.object({ enabled: z.boolean() });
 
 const ReorderSchema = z.object({
   items: z.array(z.object({
@@ -51,7 +53,49 @@ router.get('/assignments', authenticate, requireRole('parent'), (req, res, next)
       ORDER BY sort_order ASC, id ASC
     `).all(req.user.familyId);
 
-    res.json({ assignments });
+    // Everyone active, each flagged for whether they take part. The page needs
+    // the non-participants too, so they can be switched back on.
+    const members = db.prepare(`
+      SELECT id, name, role, avatar_color, avatar_emoji, sort_order,
+             CASE WHEN ${PARTICIPANT_SQL} THEN 1 ELSE 0 END AS enabled
+      FROM users
+      WHERE family_id = ? AND is_active = 1
+      ORDER BY sort_order ASC, role DESC, id ASC
+    `).all(req.user.familyId);
+
+    res.json({ assignments, members });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── PUT /api/family/assignments/members/:userId ────────────────────────────
+// Opt a family member in or out of assignments.
+router.put('/assignments/members/:userId', authenticate, requireRole('parent'), (req, res, next) => {
+  try {
+    const userId = Number(req.params.userId);
+    const familyId = req.user.familyId;
+
+    const member = db.prepare(
+      'SELECT id FROM users WHERE id = ? AND family_id = ? AND is_active = 1'
+    ).get(userId, familyId);
+    if (!member) return res.status(404).json({ error: 'Family member not found.' });
+
+    const { enabled } = MemberSchema.parse(req.body);
+
+    db.transaction(() => {
+      db.prepare('UPDATE users SET assignments_enabled = ? WHERE id = ?')
+        .run(enabled ? 1 : 0, userId);
+      // Switching someone off would otherwise strand their assignments on a
+      // column the board no longer draws, so hand them back to the pool.
+      if (!enabled) {
+        db.prepare(
+          'UPDATE assignments SET user_id = NULL, rotation_anchor = NULL WHERE user_id = ? AND family_id = ?'
+        ).run(userId, familyId);
+      }
+    })();
+
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

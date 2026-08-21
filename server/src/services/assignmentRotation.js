@@ -36,11 +36,19 @@ function periodsBetween(rotation, fromKey, toKey) {
   return rotation === 'weekly' ? Math.round(days / 7) : days;
 }
 
-/** Kids in the order the parent arranged them on Family & Chores. */
+/**
+ * Who takes part in assignments. Exported as SQL because the rotation and the
+ * page MUST agree: if they drift, rotation hands an assignment to somebody the
+ * board does not draw, and it vanishes.
+ */
+export const PARTICIPANT_SQL =
+  `is_active = 1 AND COALESCE(assignments_enabled, CASE WHEN role = 'kid' THEN 1 ELSE 0 END) = 1`;
+
+/** Participants in the order the parent arranged them on Family & Chores. */
 function rotationOrder(familyId) {
   return db.prepare(`
     SELECT id FROM users
-    WHERE family_id = ? AND is_active = 1 AND (role = 'kid' OR chores_enabled = 1)
+    WHERE family_id = ? AND ${PARTICIPANT_SQL}
     ORDER BY sort_order ASC, id ASC
   `).all(familyId).map((u) => u.id);
 }
