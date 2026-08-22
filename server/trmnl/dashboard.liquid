@@ -20,22 +20,34 @@
 
   Even 50/50 grid rows take TWO things, both load-bearing (measured, not guessed):
 
-  1. `height:1px` on each <td>, NOT `height:100%`. At 100% every cell demands the
-     whole table height and the renderer hands all the surplus to row 1 (measured
-     495/264 on a 5-person family). At 1px the rows split evenly -- and the child
-     div's `height:100%` still resolves against the used row height, so the
-     bottom-pinned activity line keeps working. `height:%` on <tr> does nothing
-     at all; a table sizes rows by content demand.
-  2. `min-height` on BOTH the badge zone (149px) and the chore zone (62px), each
-     sized to its own maximum -- badges: one 60px ring row + 8px margin, then the
-     13px rule/margin and a second such row; chores: two 28.6px lines, so that a
-     long pair of names wrapping cannot change the cell's demand. The chore zone
-     is `flex:1` ON TOP of that min: the flex soaks up the leftover height and
-     centres the text in it, while the min-height is what keeps every cell's
-     DEMAND equal. Surplus is shared out in proportion to content demand, so
-     every cell must demand the same height; without the badge reservation the
-     rows land at 448/310. Any new per-user section needs the same treatment, or
-     the grid goes ragged again -- that is why every loop carries a `limit`.
+  1. `height:<100/rowcount>%` on each <td> -- an explicit share, never `height:100%`
+     and never the `height:1px` trick.
+       - At `height:100%` every cell demands the whole table height and the
+         renderer hands all the surplus to row 1 (measured 495/264 on 5 people).
+       - `height:1px` DOES split the rows evenly, and Chrome will still resolve a
+         child's `height:100%` against the row's used height -- but TRMNL's
+         renderer does NOT. There the cell div collapsed to content height, so
+         `margin-top:auto` had no slack and the activity line floated with a gap
+         beneath it. Do not go back to it.
+       - A real percentage resolves against the table's definite height, giving
+         the child a proper basis, and still splits rows evenly.
+     `height:%` on <tr> does nothing at all; a table sizes rows by content demand.
+     rowcount uses `3.0` (not `3`) on purpose: `divided_by` is integer division
+     in TRMNL's Ruby Liquid but float division in liquidjs, so the float literal
+     plus `ceil` agrees in both engines.
+  2. The chore zone is `flex:1` with `min-height:62px`. The flex soaks up whatever
+     height is left between the badges and the activity line and centres the
+     names in it; the min-height is two 28.6px lines, so a long pair of names
+     wrapping still has room.
+
+     The badge zone deliberately has NO min-height. It used to reserve 149px,
+     because when row height came from content demand every cell had to demand
+     the same or the rows went ragged (448/310). Now that each <td> is given an
+     explicit share, row height is fixed regardless of content, so the
+     reservation bought nothing and actively hurt: it pushed the assignments
+     down past the middle of the gap for any kid with only one row of badges,
+     and it raised the minimum cell demand from 244px to 325px, which is what
+     would overflow first on a 3-row grid.
 
   `u.chores` is a flat list of NAMES: [ 'Dishwasher', 'Floor' ]. At most TWO are
   shown, STACKED and centred in the space between the badges and the activity
@@ -46,10 +58,11 @@
   entirely empty line -- which reads as "the activity never loaded". `blank`
   catches nil, '' and whitespace alike.
 
-  The bottom pin rides on that same <td> height: the cell's child div is
-  `height:100%`, which resolves against the row height and gives `margin-top:auto`
-  the slack it needs. Leave the <td> height off entirely and the child collapses
-  to content height and the pin dies. Last row padded with empty cells.
+  The bottom pin rides on that <td> percentage: the cell's child div is
+  `height:100%`, which resolves against it and gives `margin-top:auto` the slack
+  it needs -- and gives the chore zone's `flex:1` something to centre inside.
+  Both the pinned activity line and the centred assignments fail together if the
+  child ever stops filling the cell. Last row padded with empty cells.
 
   NOTE: literal glyphs are written as HTML numeric entities (&#127903; etc.) so the
   source stays pure ASCII -- avatar/task emoji come from the data, not the markup.
@@ -62,10 +75,11 @@
 {% endcomment %}
 
 <div class="layout" style="height:100%;">
+  {% assign rowcount = users.size | divided_by: 3.0 | ceil %}{% assign cellpct = 100.0 | divided_by: rowcount %}
   <table style="width:100%;height:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #000;">
     <tr>
     {% for u in users %}
-      <td style="width:33.33%;height:1px;border:1px solid #000;padding:0;vertical-align:top;">
+      <td style="width:33.33%;height:{{ cellpct }}%;border:1px solid #000;padding:0;vertical-align:top;">
         <div style="display:flex;flex-direction:column;height:100%;box-sizing:border-box;">
 
         <div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#dcdcdc;border-bottom:2px solid #000;padding:8px 12px;">
@@ -81,7 +95,7 @@
 
         <div style="flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:10px 12px;">
 
-        <div style="flex:0 0 auto;min-height:149px;">
+        <div style="flex:0 0 auto;">
         {% if u.tiles.size > 0 or u.done.size > 0 %}
           {% if u.tiles.size > 0 %}
             <div style="display:flex;flex-wrap:wrap;">
@@ -137,7 +151,7 @@
     {% assign rem = users.size | modulo: 3 %}
     {% if rem > 0 %}
       {% assign pad = 3 | minus: rem %}
-      {% for i in (1..pad) %}<td style="width:33.33%;height:1px;border:1px solid #000;"></td>{% endfor %}
+      {% for i in (1..pad) %}<td style="width:33.33%;height:{{ cellpct }}%;border:1px solid #000;"></td>{% endfor %}
     {% endif %}
     </tr>
   </table>

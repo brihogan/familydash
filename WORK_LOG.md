@@ -2,6 +2,34 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-22 — TRMNL: cell content was not filling the row on the device
+
+Reported from the real TRMNL preview: activity line floating with a gap beneath
+it, assignments not centred. One root cause, and it was my `height:1px` on the
+<td>. That trick relies on a child's `height:100%` resolving against the row's
+USED height — Chrome does that (which is why local previews looked right), but
+TRMNL's renderer does not. There the cell div collapsed to content height, so
+`margin-top:auto` had no slack to push into and the chore zone had none to
+centre in. Both symptoms, one cause.
+
+Fixed by giving each <td> an explicit `height:<100/rowcount>%`. A real
+percentage resolves against the table's definite height, so the child gets a
+proper basis, and it still splits rows evenly (that was measured back when
+`height:100%` was found to dump all surplus into row 1).
+
+Then removed the badge zone's 149px reservation. It existed only because row
+height used to come from content demand, so every cell had to demand the same.
+With an explicit per-row share that is no longer true, and the reservation was
+actively harmful: it pushed assignments below the middle for any kid with one
+badge row, and raised minimum cell demand 244px -> 325px (what would overflow
+first on a 3-row grid).
+
+Verified on a 6-person production-shaped payload: rows 379/379, every cell fills
+its row, constant 8px below each activity line, and the assignments measure
+offset 0 from the true middle of the gap in every cell.
+
+**Files changed:** `server/trmnl/dashboard.liquid`
+
 ### 2026-08-22 — TRMNL: activity line could render blank; assignments stacked
 
 Reported as "the latest activity doesn't load". Real bug, in the markup: the
