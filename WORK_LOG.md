@@ -2,6 +2,24 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-22 — TRMNL: activity line could render blank; assignments stacked
+
+Reported as "the latest activity doesn't load". Real bug, in the markup: the
+line tested `{% if u.latest != '' %}`, and in Liquid `nil != ''` is TRUE — so a
+null or missing `latest` skipped the em-dash branch and emitted a completely
+empty line. Empty string was fine (dash); nil was not. Now tests `== blank`,
+which covers nil, '' and whitespace. Verified all four cases: present, '', null,
+key-absent — the last three all give the dash.
+
+Assignments now STACK instead of sitting side by side with a bullet.
+
+Checked the layout as asked, and it holds: 5 users -> rows 379/379, activity
+visible and unclipped in every cell. Also pushed it to 7 users (3 rows, 327px
+each) — the chore zone shrinks to its 62px floor and nothing clips, so the grid
+degrades gracefully rather than eating the activity line.
+
+**Files changed:** `server/trmnl/dashboard.liquid`
+
 ### 2026-08-21 — Fix: the parent showed up under Assignments
 
 Reported from production. Cause: the page and the rotation both filtered on
