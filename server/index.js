@@ -3,6 +3,7 @@ import { WebSocketServer } from 'ws';
 import app from './src/app.js';
 import { setupTerminalWs } from './src/services/wsService.js';
 import { setupMultiplayerWs, isValidMultiplayerOrigin } from './src/services/multiplayerWs.js';
+import { startTrmnlScheduler } from './src/services/trmnlService.js';
 
 const PORT = process.env.PORT || 3001;
 const server = createServer(app);
@@ -36,6 +37,10 @@ server.on('upgrade', (request, socket, head) => {
     socket.destroy();
   }
 });
+
+// Keep TRMNL's copy of the data current without waiting for a parent to open
+// the Dashboard — the panel is on a wall, nobody is loading a page for it.
+startTrmnlScheduler();
 
 server.listen(PORT, () => {
   console.log(`Family Dashboard server running on port ${PORT}`);

@@ -2,6 +2,35 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-23 — Scheduled TRMNL push; device check-ins are the other half
+
+Built the scheduled push. `startTrmnlScheduler()` in trmnlService pushes every
+family with a webhook every TRMNL_PUSH_INTERVAL_MS (default 10m), plus once at
+boot so a deploy refreshes the panel. Started from server/index.js, NOT app.js —
+the tests import app.js and must not spawn a timer (verified: 41/41 pass with no
+[trmnl] line).
+
+It FORCES the push. First cut let the 5-minute throttle apply, and at a 3s test
+interval only the boot push got through — every tick was swallowed. A timer is
+already rate-limited by its own interval; the throttle is there to stop repeated
+Dashboard loads spamming the webhook. Verified against a local fake webhook:
+boot push + a hit exactly every interval, and a clean no-op when no family has a
+webhook configured.
+
+Brian's check-in log explains the "days out of date" better than the device
+alone does. On 08-22 our pushes stopped at 10:40 UTC (no more Schedule events),
+and the device did not check in until 15:22 UTC — so the screen it collected was
+built from data ~4h40m old, even though that check-in SUCCEEDED. That is the gap
+the scheduler closes.
+
+The device side is still wrong and is not ours: battery 83-84% (rules out
+low-power sleep), every check-in that happens does deliver, but there are only
+1-3 check-ins a day against a 20-minute setting (~45 expected). Firmware went
+1.8.13 -> 1.8.14 at 15:17 on 08-21, right at the start of the sparse window.
+Timezone of the 22:00-07:00 sleep window is still unknown and worth pinning down.
+
+**Files changed:** `server/src/services/trmnlService.js`, `server/index.js`
+
 ### 2026-08-23 — Diagnosis: TRMNL X shows stale screens (device not checking in)
 
 Website preview current, device days behind. Split into three stages:

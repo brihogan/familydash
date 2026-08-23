@@ -7,6 +7,13 @@ import { applyRotations } from './assignmentRotation.js';
 const lastPushByFamily = new Map();
 const THROTTLE_MS = 5 * 60 * 1000;
 
+// How often to push unprompted. TRMNL only learns about new data when we tell
+// it, and for a long time the only trigger was a parent opening the Dashboard —
+// so a wall panel's freshness depended on somebody loading a web page. The
+// device polls roughly every 20 minutes, so pushing every 10 keeps whatever it
+// collects no more than one interval stale.
+const SCHEDULE_MS = Number(process.env.TRMNL_PUSH_INTERVAL_MS) || 10 * 60 * 1000;
+
 const TOP_TILES = 4;  // in-progress/not-started zone (one row of 4 in the markup)
 const DONE_TILES = 4; // completed-badge zone (one row of 4), newest completion first
 const CHORE_NAMES = 2; // weekly assignments (two side by side in the markup)
@@ -240,4 +247,43 @@ export async function pushToTrmnl(familyId, force = false) {
   } catch (err) {
     console.error('TRMNL push error:', err.message);
   }
+}
+
+/**
+ * Push every family that has a webhook configured, on a timer.
+ *
+ * Forced on purpose. `pushToTrmnl`'s 5-minute throttle exists to stop repeated
+ * Dashboard loads spamming the webhook; a timer is already rate-limited by its
+ * own interval. Leaving the throttle in play would make this silently do
+ * nothing whenever SCHEDULE_MS was set below it — measured: at a 3s interval
+ * only the boot push got through and every tick after it was swallowed. The
+ * cadence should be the interval, full stop.
+ *
+ * Started from server/index.js, not app.js — the tests import app.js and should
+ * not spawn a timer.
+ */
+export function startTrmnlScheduler() {
+  const tick = async () => {
+    try {
+      const families = db.prepare(`
+        SELECT id FROM families
+        WHERE trmnl_webhook_url IS NOT NULL AND trmnl_webhook_url != ''
+      `).all();
+      for (const f of families) {
+        await pushToTrmnl(f.id, true);
+      }
+    } catch (err) {
+      console.error('[trmnl] scheduled push failed:', err.message);
+    }
+  };
+
+  tick(); // once at boot, so a deploy or restart refreshes the panel
+
+  const timer = setInterval(tick, SCHEDULE_MS);
+  timer.unref?.(); // never hold the process open on shutdown
+  const every = SCHEDULE_MS >= 60000
+    ? `${Math.round(SCHEDULE_MS / 60000)}m`
+    : `${Math.round(SCHEDULE_MS / 1000)}s`;
+  console.log(`[trmnl] scheduled push every ${every}`);
+  return timer;
 }
