@@ -2,6 +2,33 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-23 — Diagnosis: TRMNL X shows stale screens (device not checking in)
+
+Website preview current, device days behind. Split into three stages:
+
+  1. FamilyDash -> TRMNL webhook. HEALTHY. Brian's activity log shows "Refresh
+     scheduled" entries at 10:30/10:35/10:40 — that 5-minute spacing is our own
+     THROTTLE_MS, so pushes are landing.
+  2. TRMNL renders the screen. HEALTHY — those same log lines ARE stage 2, and
+     "Already scheduled sooner" means a refresh was already queued.
+  3. Device fetches. BROKEN. "hardware last ping about 21 hours ago" against a
+     20-minute refresh rate, which should be ~72 pings/day. Device-side, nothing
+     in this repo can affect it.
+
+Separate real gap found on our side: `pushToTrmnl` has exactly ONE caller,
+GET /api/dashboard. No cron, no interval. So TRMNL only ever learns about new
+data when a parent happens to open the Dashboard page, and even then at most
+once per 5 minutes. Once the device is checking in again, the panel will still
+only be as fresh as the last dashboard load. Offered a scheduled push; not built
+yet.
+
+Also worth checking: the TRMNL sleep window is 22:00-07:00 and Brian does not
+know which timezone it is in. Our container is America/Denver (UTC-6 in summer);
+if the TRMNL account is on UTC, that window is 16:00-01:00 local — asleep all
+evening, awake overnight.
+
+**Files changed:** none (diagnosis)
+
 ### 2026-08-22 — TRMNL: cell content was not filling the row on the device
 
 Reported from the real TRMNL preview: activity line floating with a gap beneath
