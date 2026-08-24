@@ -2,6 +2,37 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-24 — TRMNL family panel in the bottom-left cell
+
+Sarah's cell was always "All clear", so the bottom-left slot is now a family
+panel: date in the header band, allowance countdown + who has not picked up
+their money in the middle, "Updated <time>" pinned at the bottom. It reuses the
+existing cell anatomy exactly, so all six headers measure 66px and every footer
+sits 8px off the floor.
+
+Payload gains `fam { date, updated, allowance_in, unreceived }` (1054 bytes of
+the 2000 cap). `updated` is stamped at PUSH time, not render time -- TRMNL
+re-renders on its own schedule, so a render-time clock would report when the
+image was drawn rather than when the data was fetched, and after this week that
+distinction is the whole reason for showing it.
+
+Dates are formatted from hand-written month/day arrays rather than
+toLocaleDateString: production is node:22-alpine and its ICU build cannot be
+relied on to carry locale data.
+
+`unreceived` counts EVERY pending_deposit, not just type='allowance'. Recurring
+allowances land as type='allowance' but manual ones are 'deposit', so filtering
+would have silently hidden real money owed. (recurring_rules.type is separately
+CHECK-constrained to deposit/transfer -- tripped over that while seeding.)
+
+Grid rows are now driven by kids alone, min 2, with the panel owning the last
+left-column slot. For a 2+4 family that means Brian top-left, panel bottom-left,
+Sarah off the grid. It adapts: at 5 kids the grid grows to 3 rows and Sarah
+reappears in the freed slot.
+
+**Files changed:** `server/src/services/trmnlService.js`,
+`server/trmnl/dashboard.liquid`
+
 ### 2026-08-24 — TRMNL grid: grown-ups down the left column
 
 Was row-major, so a 2-grown-up family read Brian|Sarah|Daniel / Ellie|Charlie|

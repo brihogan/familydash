@@ -17,6 +17,7 @@ const SCHEDULE_MS = Number(process.env.TRMNL_PUSH_INTERVAL_MS) || 10 * 60 * 1000
 const TOP_TILES = 4;  // in-progress/not-started zone (one row of 4 in the markup)
 const DONE_TILES = 4; // completed-badge zone (one row of 4), newest completion first
 const CHORE_NAMES = 2; // weekly assignments (two side by side in the markup)
+const UNRECEIVED_NAMES = 4; // names the family panel can show before it runs out of room
 
 function formatCents(cents) {
   const n = cents || 0;
@@ -36,6 +37,67 @@ function buildLatest(description, extraCount) {
   let text = description.trim();
   if (text.length > 38) text = `${text.slice(0, 37).trimEnd()}…`;
   return extraCount > 0 ? `${text} +${extraCount} more...` : text;
+}
+
+// Dates are formatted by hand rather than with toLocaleDateString: production is
+// node:22-alpine, whose ICU build is not guaranteed to carry the locale data, and
+// a date that silently renders differently on the device than in dev is exactly
+// the class of bug this dashboard has already had enough of.
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'];
+
+function formatDate(d) {
+  return `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+}
+
+function formatTime(d) {
+  const ampm = d.getHours() >= 12 ? 'PM' : 'AM';
+  const h = d.getHours() % 12 || 12;
+  return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${ampm}`;
+}
+
+/**
+ * Whole days until the next recurring allowance runs, across every active rule
+ * in the family. 0 means today. null when nobody has a rule.
+ */
+function daysToAllowance(familyId, now) {
+  const rules = db.prepare(`
+    SELECT rr.day_of_week, rr.last_run_date
+    FROM recurring_rules rr
+    JOIN accounts a ON a.id = rr.account_id
+    JOIN users u   ON u.id = a.user_id
+    WHERE u.family_id = ? AND rr.is_active = 1 AND u.is_active = 1
+  `).all(familyId);
+  if (rules.length === 0) return null;
+
+  const todayDow = now.getDay();
+  const todayStr = localDateISO(now);
+  let best = null;
+  for (const r of rules) {
+    let d = (r.day_of_week - todayDow + 7) % 7;
+    // Already paid out today, so the next one is a full week away.
+    if (d === 0 && r.last_run_date === todayStr) d = 7;
+    if (best === null || d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * First names of anyone holding money that was handed out but never collected.
+ * Every pending_deposit counts, not just type='allowance' -- a manual pending
+ * deposit is money owed too, and quietly hiding it would be worse than the
+ * label being slightly broad.
+ */
+function unreceivedNames(familyId) {
+  return db.prepare(`
+    SELECT DISTINCT u.name, u.sort_order, u.id
+    FROM pending_deposits pd
+    JOIN accounts a ON a.id = pd.account_id
+    JOIN users u    ON u.id = a.user_id
+    WHERE u.family_id = ? AND u.is_active = 1
+    ORDER BY u.sort_order ASC, u.id ASC
+  `).all(familyId).slice(0, UNRECEIVED_NAMES).map((r) => String(r.name).trim().split(' ')[0]);
 }
 
 export function buildDashboardPayload(familyId) {
@@ -196,7 +258,21 @@ export function buildDashboardPayload(familyId) {
     };
   });
 
-  const payload = { family_name: family?.name || 'Family', users };
+  // The family panel in the bottom-left cell. `updated` is stamped HERE, at push
+  // time, not in the markup: TRMNL re-renders on its own schedule, so a
+  // render-time clock would report when the IMAGE was drawn rather than when the
+  // DATA was fetched -- and telling those apart is the entire point of showing it.
+  const now = new Date();
+  const payload = {
+    family_name: family?.name || 'Family',
+    fam: {
+      date: formatDate(now),
+      updated: formatTime(now),
+      allowance_in: daysToAllowance(familyId, now),
+      unreceived: unreceivedNames(familyId),
+    },
+    users,
+  };
 
   // TRMNL's free-tier webhook hard-rejects bodies >2KB (HTTP 422). Degrade
   // gracefully so a push never silently fails: first shorten activity lines
