@@ -18,6 +18,28 @@
   No `title_bar` -- the family-name footer is intentionally omitted so the grid
   gets the device's full height.
 
+  GRID PLACEMENT: grown-ups fill the LEFT column top to bottom; kids fill the
+  remaining two columns in order. So a 2-grown-up, 4-kid family reads
+
+      Brian  | Daniel  | Ellie
+      Sarah  | Charlie | Mikey
+
+  rather than the row-major fill that put Sarah next to Brian. Row count is
+  max(grown-ups, ceil(kids / 2)), so neither group can overflow the other.
+
+  Implemented as nested row/column loops, each cell picking its person by
+  scanning `users` and counting matches, rather than `users | where: ...` plus
+  array indexing. That is deliberate: `where` with a boolean `false` second
+  argument and `array[variable]` lookups both behave differently across Liquid
+  engines, and this file has already been bitten twice by TRMNL's Ruby Liquid
+  disagreeing with liquidjs (`divided_by` integer vs float, `nil != ''`).
+  Counting in a loop uses only constructs both engines agree on. Six people is
+  nothing to scan.
+
+  Degenerate case, documented rather than coded around: a family with NO
+  grown-up would render an empty left column. That cannot happen here -- you
+  register FamilyDash as a parent, so every family has at least one.
+
   Even 50/50 grid rows take TWO things, both load-bearing (measured, not guessed):
 
   1. `height:<100/rowcount>%` on each <td> -- an explicit share, never `height:100%`
@@ -32,9 +54,9 @@
        - A real percentage resolves against the table's definite height, giving
          the child a proper basis, and still splits rows evenly.
      `height:%` on <tr> does nothing at all; a table sizes rows by content demand.
-     rowcount uses `3.0` (not `3`) on purpose: `divided_by` is integer division
-     in TRMNL's Ruby Liquid but float division in liquidjs, so the float literal
-     plus `ceil` agrees in both engines.
+     The row count uses `2.0` (not `2`) on purpose: `divided_by` is integer
+     division in TRMNL's Ruby Liquid but float division in liquidjs, so the
+     float literal plus `ceil` agrees in both engines.
   2. The chore zone is `flex:1` with `min-height:62px`. The flex soaks up whatever
      height is left between the badges and the activity line and centres the
      names in it; the min-height is two 28.6px lines, so a long pair of names
@@ -62,7 +84,8 @@
   `height:100%`, which resolves against it and gives `margin-top:auto` the slack
   it needs -- and gives the chore zone's `flex:1` something to centre inside.
   Both the pinned activity line and the centred assignments fail together if the
-  child ever stops filling the cell. Last row padded with empty cells.
+  child ever stops filling the cell. Slots with nobody in them render as empty
+  bordered cells.
 
   NOTE: literal glyphs are written as HTML numeric entities (&#127903; etc.) so the
   source stays pure ASCII -- avatar/task emoji come from the data, not the markup.
@@ -75,10 +98,23 @@
 {% endcomment %}
 
 <div class="layout" style="height:100%;">
-  {% assign rowcount = users.size | divided_by: 3.0 | ceil %}{% assign cellpct = 100.0 | divided_by: rowcount %}
+  {% assign pcount = 0 %}{% assign kcount = 0 %}
+  {% for x in users %}{% if x.is_parent %}{% assign pcount = pcount | plus: 1 %}{% else %}{% assign kcount = kcount | plus: 1 %}{% endif %}{% endfor %}
+  {% assign krows = kcount | divided_by: 2.0 | ceil %}
+  {% assign rows = pcount %}{% if krows > rows %}{% assign rows = krows %}{% endif %}{% if rows < 1 %}{% assign rows = 1 %}{% endif %}
+  {% assign cellpct = 100.0 | divided_by: rows %}
   <table style="width:100%;height:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #000;">
+    {% for rloop in (1..rows) %}{% assign ri = forloop.index0 %}
     <tr>
-    {% for u in users %}
+    {% for cloop in (1..3) %}{% assign ci = forloop.index0 %}
+      {% assign has = false %}{% assign seen = 0 %}
+      {% if ci == 0 %}
+        {% for x in users %}{% if x.is_parent %}{% if seen == ri %}{% assign u = x %}{% assign has = true %}{% endif %}{% assign seen = seen | plus: 1 %}{% endif %}{% endfor %}
+      {% else %}
+        {% assign koff = ri | times: 2 | plus: ci | minus: 1 %}
+        {% for x in users %}{% unless x.is_parent %}{% if seen == koff %}{% assign u = x %}{% assign has = true %}{% endif %}{% assign seen = seen | plus: 1 %}{% endunless %}{% endfor %}
+      {% endif %}
+      {% if has %}
       <td style="width:33.33%;height:{{ cellpct }}%;border:1px solid #000;padding:0;vertical-align:top;">
         <div style="display:flex;flex-direction:column;height:100%;box-sizing:border-box;">
 
@@ -145,14 +181,11 @@
         </div>
         </div>
       </td>
-      {% assign m = forloop.index | modulo: 3 %}
-      {% if m == 0 and forloop.last == false %}</tr><tr>{% endif %}
+      {% else %}
+      <td style="width:33.33%;height:{{ cellpct }}%;border:1px solid #000;"></td>
+      {% endif %}
     {% endfor %}
-    {% assign rem = users.size | modulo: 3 %}
-    {% if rem > 0 %}
-      {% assign pad = 3 | minus: rem %}
-      {% for i in (1..pad) %}<td style="width:33.33%;height:{{ cellpct }}%;border:1px solid #000;"></td>{% endfor %}
-    {% endif %}
     </tr>
+    {% endfor %}
   </table>
 </div>

@@ -2,6 +2,32 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-24 — TRMNL grid: grown-ups down the left column
+
+Was row-major, so a 2-grown-up family read Brian|Sarah|Daniel / Ellie|Charlie|
+Mikey. Now grown-ups fill the LEFT column top to bottom and kids fill the other
+two columns in order: Brian|Daniel|Ellie / Sarah|Charlie|Mikey. Row count is
+max(grown-ups, ceil(kids/2)).
+
+Done in the TEMPLATE rather than by reordering `users` server-side, which would
+have been the cleaner place for it — prod still has not been deployed, so a
+server change would not have shown up on the panel.
+
+Deliberately avoids `users | where: "is_parent", false` and `array[variable]`:
+both differ across Liquid engines, and this file has already been bitten twice
+by Ruby Liquid disagreeing with liquidjs (`divided_by` integer vs float,
+`nil != ''`). Each cell instead scans `users` counting matches — only constructs
+both engines agree on, and six people is nothing to scan.
+
+Verified placement across shapes: 2+4 gives the requested grid; 1 grown-up
+leaves bottom-left empty; 2+5 spills the 5th kid to a third row. A family with
+no grown-up would empty the left column — documented, not coded around, since
+you register FamilyDash as a parent. Layout mechanics survived the restructure:
+rows 379/379, every cell fills, 8px below each activity line, assignments at
+offset 0 from centre.
+
+**Files changed:** `server/trmnl/dashboard.liquid`
+
 ### 2026-08-23 — Scheduled TRMNL push; device check-ins are the other half
 
 Built the scheduled push. `startTrmnlScheduler()` in trmnlService pushes every
