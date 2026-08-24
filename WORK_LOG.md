@@ -2,6 +2,25 @@
 
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
+### 2026-08-24 — Container timezone was Denver; family is Eastern
+
+The family panel read "Updated 12:08" at 2:08 PM Eastern. 18:08 UTC is 12:08 in
+America/Denver, which is what docker-compose set TZ to. Changed to
+America/New_York.
+
+Not cosmetic. `localDateISO()` is the container's LOCAL day and it drives chore
+log rollover, streakService, badge-step streaks in userTasks, assignment
+rotation period keys (daily flip and the Sunday weekly boundary),
+recurringRuleService's missed-date scan, and claude daily usage. On Denver time
+an Eastern family's midnight landed at 2 AM local, so every daily boundary in
+the app was two hours late. There is no per-family timezone column, so the
+container env is the single source of truth.
+
+Needs `docker compose up -d` rather than a restart -- the README notes a
+restart reuses the old environment block.
+
+**Files changed:** `docker-compose.yml`
+
 ### 2026-08-24 — TRMNL family panel in the bottom-left cell
 
 Sarah's cell was always "All clear", so the bottom-left slot is now a family
