@@ -8,6 +8,7 @@ const TABLES = [
   'activity_feed', 'reward_redemptions', 'ticket_ledger', 'chore_logs',
   'task_step_completions', 'task_assignments', 'task_steps', 'task_sets',
   'common_chore_assignments', 'common_chore_templates',
+  'pending_transfers', 'goals',
   'pending_deposits', 'transactions', 'recurring_rules', 'accounts',
   'rewards', 'chore_templates', 'refresh_tokens', 'users', 'families',
 ];

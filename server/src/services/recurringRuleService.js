@@ -1,5 +1,6 @@
 import db from '../db/db.js';
 import { localDateISO } from '../utils/dateHelpers.js';
+import { unassignedCents } from './goalsService.js';
 
 /**
  * Given a rule's day_of_week and last_run_date, return an array of all missed
@@ -101,6 +102,25 @@ const runDepositForDate = db.transaction((rule, dateStr) => {
 const runTransferForDate = db.transaction((rule, dateStr) => {
   if (!rule.to_account_id) return;
   const timestamp = `${dateStr} 00:00:00`;
+
+  // A rule fires with nobody watching, so the guards the API routes apply on a
+  // person's behalf have to be applied here too. Out of a goals account, only
+  // the unassigned pool is reachable — money inside a goal leaves through the
+  // withdraw path, which decrements the goal and starts the cooling-off period.
+  // Skipping the occurrence is right: silently draining a kid's goals every
+  // week, or leaving the goals claiming money the account no longer holds, are
+  // both worse than a rule that visibly did not run.
+  const source = db.prepare('SELECT type, name, balance_cents FROM accounts WHERE id = ?').get(rule.account_id);
+  if (!source) return;
+  const available = source.type === 'goals' ? unassignedCents(rule.account_id) : source.balance_cents;
+  if (rule.amount_cents > available) {
+    console.warn(
+      `[recurring] rule ${rule.id} skipped for ${dateStr}: `
+      + `${source.name} has $${(available / 100).toFixed(2)} available, needs $${(rule.amount_cents / 100).toFixed(2)}`,
+    );
+    db.prepare(`UPDATE recurring_rules SET last_run_date = ? WHERE id = ?`).run(timestamp, rule.id);
+    return;
+  }
 
   db.prepare(`
     UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?

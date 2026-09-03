@@ -557,7 +557,7 @@ function FlipGhost({ oldDenom, newDenom, startX, startY, targetX, targetY,
 
 // ─── MoneyPopover ─────────────────────────────────────────────────────────────
 
-export default function MoneyPopover({ open, onClose, account, onSetAmount, receiveMode = false, receiveAmountCents = 0, receiveAllocations = [], onReceiveConfirm }) {
+export default function MoneyPopover({ open, onClose, account, onSetAmount, receiveMode = false, receiveAmountCents = 0, receiveAllocations = [], onReceiveConfirm, exchangeLabel, setAmountLabel, goal }) {
   useScrollLock(open);
   const dragAreaRef       = useRef(null);
   const longPressTimerRef = useRef(null);
@@ -1221,9 +1221,37 @@ export default function MoneyPopover({ open, onClose, account, onSetAmount, rece
               <p className="text-[10px] font-semibold tracking-widest text-slate-400 dark:text-gray-500 uppercase pointer-events-none">
                 {receiveMode
                   ? (receiveStep === 0 ? 'My New Money' : (currentAlloc?.account_name || 'Sub-account'))
-                  : 'Exchange Area'}
+                  : (exchangeLabel || 'Exchange Area')}
               </p>
             </div>
+
+            {/* Filling a goal: the bar grows as money lands, so the kid sees what
+                the coins in their hand are actually worth to them. */}
+            {goal && (
+              <div className="px-6 pt-1.5 pointer-events-none">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="font-mono text-[11px] font-bold text-green-700 dark:text-green-400">
+                    {formatCents(goal.saved_cents + exchangeTotal)}
+                    <span className="ml-1 font-normal text-gray-400 dark:text-gray-500">
+                      of {formatCents(goal.target_cents)}
+                    </span>
+                  </p>
+                  {goal.saved_cents + exchangeTotal >= goal.target_cents && (
+                    <p className="text-[11px] font-semibold text-green-600 dark:text-green-400">Goal reached!</p>
+                  )}
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden flex">
+                  <div
+                    className="h-full bg-green-500"
+                    style={{ width: `${Math.min(100, (goal.saved_cents / goal.target_cents) * 100)}%` }}
+                  />
+                  <div
+                    className="h-full bg-green-500 opacity-45"
+                    style={{ width: `${Math.min(100 - Math.min(100, (goal.saved_cents / goal.target_cents) * 100), (exchangeTotal / goal.target_cents) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* ── Zone border overlays ─────────────────────────────────── */}
@@ -1739,7 +1767,7 @@ export default function MoneyPopover({ open, onClose, account, onSetAmount, rece
                   : 'bg-gray-200 dark:bg-gray-700 text-gray-400 dark:text-gray-500 cursor-not-allowed'
               }`}
             >
-              Use this amount
+              {setAmountLabel || 'Use this amount'}
             </button>
           </div>
         ) : null}

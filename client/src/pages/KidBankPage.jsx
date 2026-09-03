@@ -12,6 +12,7 @@ import UnifiedBankDialog from '../components/bank/UnifiedBankDialog.jsx';
 import MoneyPopover from '../components/bank/MoneyPopover.jsx';
 import RecurringRuleList from '../components/bank/RecurringRuleList.jsx';
 import RecurringRuleForm from '../components/bank/RecurringRuleForm.jsx';
+import GoalsPanel from '../components/bank/GoalsPanel.jsx';
 import Modal from '../components/shared/Modal.jsx';
 import LoadingSkeleton from '../components/shared/LoadingSkeleton.jsx';
 import KidProfilePicker from '../components/shared/KidProfilePicker.jsx';
@@ -42,12 +43,23 @@ const TX_TYPE_OPTIONS = [
 
 const TX_TYPE_GROUPS = {
   transfers:   ['transfer_in', 'transfer_out'],
-  deposits:    ['deposit', 'allowance', 'manual_adjustment'],
+  deposits:    ['deposit', 'allowance', 'manual_adjustment', 'interest'],
   withdrawals: ['withdraw'],
 };
 
-const ACCOUNT_TYPES = ['savings', 'charity', 'custom'];
-const ALL_ACCOUNT_TYPES = ['main', 'savings', 'charity', 'custom'];
+const ACCOUNT_TYPES = ['savings', 'charity', 'custom', 'goals'];
+const ALL_ACCOUNT_TYPES = ['main', 'savings', 'charity', 'custom', 'goals'];
+
+// Cooling-off period options, in seconds. Hours as well as days: the point is
+// to outlast an impulse, and for a younger kid an afternoon already does that.
+const COOLDOWN_OPTIONS = [
+  { value: 0,      label: 'No wait' },
+  { value: 3600,   label: '1 hour' },
+  { value: 10800,  label: '3 hours' },
+  { value: 86400,  label: '1 day' },
+  { value: 172800, label: '2 days' },
+  { value: 604800, label: '1 week' },
+];
 
 function EditAccountForm({ account, onSave, onCancel, loading }) {
   const [name, setName] = useState(account?.name || '');
@@ -91,12 +103,24 @@ function EditAccountForm({ account, onSave, onCancel, loading }) {
 function AddAccountForm({ onSave, onCancel, loading }) {
   const [name, setName] = useState('');
   const [type, setType] = useState('savings');
+  const [ratePct, setRatePct] = useState('2');
+  const [period, setPeriod] = useState('week');
+  const [cooldown, setCooldown] = useState(172800);
   const [error, setError] = useState('');
+  const isGoals = type === 'goals';
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim()) { setError('Name is required.'); return; }
     setError('');
-    await onSave({ name: name.trim(), type });
+    await onSave({
+      name: name.trim(),
+      type,
+      ...(isGoals ? {
+        interest_bp: Math.round(parseFloat(ratePct || '0') * 100),
+        interest_period: period,
+        cooldown_seconds: Number(cooldown),
+      } : {}),
+    });
   };
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
@@ -114,6 +138,52 @@ function AddAccountForm({ onSave, onCancel, loading }) {
           {ACCOUNT_TYPES.map((t) => <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
         </select>
       </div>
+
+      {isGoals && (
+        <>
+          <div className="pt-3 border-t border-gray-200 dark:border-gray-700">
+            <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">Interest</p>
+            <div className="flex gap-2 items-end">
+              <div className="w-28 shrink-0">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Rate</label>
+                <div className="relative">
+                  <input type="number" step="0.25" min="0" max="100" value={ratePct}
+                    onChange={(e) => setRatePct(e.target.value)}
+                    className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 pr-7 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-gray-700 dark:text-gray-200" />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-gray-400">%</span>
+                </div>
+              </div>
+              <div className="flex-1">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Paid</label>
+                <select value={period} onChange={(e) => setPeriod(e.target.value)}
+                  className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-gray-700 dark:text-gray-200">
+                  <option value="week">Every week · Sunday</option>
+                  <option value="month">Every month</option>
+                </select>
+              </div>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5 leading-relaxed">
+              Paid on the <strong className="text-gray-700 dark:text-gray-300">lowest</strong> balance the account hit
+              all {period === 'month' ? 'month' : 'week'} — so taking money out on Wednesday costs the
+              whole {period === 'month' ? "month's" : "week's"} interest.
+            </p>
+          </div>
+
+          <div className="pt-3 border-t border-gray-200 dark:border-gray-700">
+            <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-2">Cooling-off period</p>
+            <select value={cooldown} onChange={(e) => setCooldown(e.target.value)}
+              className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 dark:bg-gray-700 dark:text-gray-200">
+              {COOLDOWN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5 leading-relaxed">
+              Only bites when money leaves a goal <strong className="text-gray-700 dark:text-gray-300">early</strong>.
+              Reaching a goal releases it straight away — that&rsquo;s the reward. They can cancel the wait and put it
+              back any time before it runs out.
+            </p>
+          </div>
+        </>
+      )}
+
       {error && <p className="text-sm text-red-500">{error}</p>}
       <div className="flex gap-2 pt-1">
         <button type="submit" disabled={loading}
@@ -147,6 +217,7 @@ export default function KidBankPage() {
   const [txTypeKey, setTxTypeKey] = useState('all');
   const [error, setError] = useState('');
   const [receivePopover, setReceivePopover] = useState(null);
+  const [goalPromptToken, setGoalPromptToken] = useState(0);
 
   // Offline hooks
   const { accounts, getTransactionsForAccount, pendingDeposits, recurringRules: rules, loading, claimPendingDeposit, deletePendingDeposit, refresh, refreshRules } =
@@ -346,6 +417,19 @@ export default function KidBankPage() {
             </div>
           )}
 
+          {/* Goals — the account's balance is partitioned by them, so this
+              stands in for the plain balance view when a goals account is open. */}
+          {selectedAccount?.type === 'goals' && (
+            <div className="mb-6">
+              <GoalsPanel
+                userId={userId}
+                accounts={accounts}
+                onAccountsChanged={refresh}
+                openPickerToken={goalPromptToken}
+              />
+            </div>
+          )}
+
           {/* Transactions */}
           {selectedAccount && (
             <div className="mb-6">
@@ -420,6 +504,12 @@ export default function KidBankPage() {
               onReceiveConfirm={async (cents, allocResults) => {
                 await claimPendingDeposit(receivePopover.id, cents, allocResults);
                 setReceivePopover(null);
+                // Money just landed. If there are goals to put it towards, ask.
+                const goalsAccount = accounts.find((a) => a.type === 'goals');
+                if (goalsAccount) {
+                  setSelectedAccount(goalsAccount);
+                  setGoalPromptToken((t) => t + 1);
+                }
               }}
             />
           )}

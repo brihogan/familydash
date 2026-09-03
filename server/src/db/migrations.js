@@ -1128,4 +1128,190 @@ export function runMigrations(db) {
   // being pulled into assignments by that flag, which is the bug this fixes.
   try { db.exec(`ALTER TABLE users ADD COLUMN assignments_enabled INTEGER`); } catch (_) {}
 
+
+  // v98: goals accounts. A 'goals' account holds money the kid has earmarked,
+  // partitioned into goals rows; the account balance stays the single source of
+  // truth for how much money exists, and unassigned = balance - SUM(saved).
+  //
+  // Two settings the parent fixes at creation and the kid lives with:
+  // interest_bp (basis points, 200 = 2%) paid every interest_period on the
+  // LOWEST balance the account hit during that period, and cooldown_seconds,
+  // the wait before money that leaves a goal EARLY actually lands.
+  //
+  // interest_anchor names the period interest was last settled for; low_water_cents
+  // is the running minimum inside the open period. Both are advanced lazily on
+  // read (goalsService), the same way recurring rules and assignment rotation
+  // work here -- a box that was off on Sunday still pays the right interest.
+  //
+  // SQLite cannot ALTER a CHECK constraint, so admitting 'goals' as an account
+  // type means rebuilding the table, exactly as v8 did for tithing->charity.
+  const accountsDdl = db.prepare(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'accounts'`
+  ).get()?.sql || '';
+  if (!accountsDdl.includes("'goals'")) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`DROP TABLE IF EXISTS accounts_v98`);
+    db.exec(`
+      CREATE TABLE accounts_v98 (
+        id               INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name             TEXT    NOT NULL,
+        type             TEXT    NOT NULL CHECK (type IN ('main', 'savings', 'charity', 'custom', 'goals')),
+        balance_cents    INTEGER NOT NULL DEFAULT 0,
+        is_active        INTEGER NOT NULL DEFAULT 1,
+        sort_order       INTEGER NOT NULL DEFAULT 0,
+        created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+        interest_bp      INTEGER NOT NULL DEFAULT 0,
+        interest_period  TEXT    NOT NULL DEFAULT 'week' CHECK (interest_period IN ('week', 'month')),
+        interest_anchor  TEXT,
+        low_water_cents  INTEGER,
+        cooldown_seconds INTEGER NOT NULL DEFAULT 0
+      );
+      INSERT INTO accounts_v98
+        (id, user_id, name, type, balance_cents, is_active, sort_order, created_at)
+        SELECT id, user_id, name, type, balance_cents, is_active, sort_order, created_at
+        FROM accounts;
+      DROP TABLE accounts;
+      ALTER TABLE accounts_v98 RENAME TO accounts;
+      CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
+    `);
+    db.pragma('foreign_keys = ON');
+  }
+
+  // v98b: 'interest' as a transaction type of its own. It could have ridden on
+  // 'deposit' with a description, but the whole point of this account is to
+  // teach what interest IS -- lumping it in with allowance in the kid's ledger
+  // would hide the one line they should notice. Another CHECK, another rebuild.
+  const txDdl = db.prepare(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'transactions'`
+  ).get()?.sql || '';
+  if (!txDdl.includes("'interest'")) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`DROP TABLE IF EXISTS transactions_v98`);
+    db.exec(`
+      CREATE TABLE transactions_v98 (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id         INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        amount_cents       INTEGER NOT NULL,
+        type               TEXT    NOT NULL CHECK (type IN (
+                             'deposit', 'withdraw', 'transfer_in', 'transfer_out',
+                             'allowance', 'manual_adjustment', 'interest'
+                           )),
+        description        TEXT    NOT NULL DEFAULT '',
+        linked_account_id  INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+        created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+        created_at         TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO transactions_v98
+        SELECT id, account_id, amount_cents, type, description,
+               linked_account_id, created_by_user_id, created_at
+        FROM transactions;
+      DROP TABLE transactions;
+      ALTER TABLE transactions_v98 RENAME TO transactions;
+      CREATE INDEX IF NOT EXISTS idx_transactions_account    ON transactions(account_id);
+      CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
+    `);
+    db.pragma('foreign_keys = ON');
+  }
+
+  // v98c: the goals themselves, and the escrow row for money on its way out.
+  //
+  // pending_transfers holds money that has ALREADY left from_account (debited
+  // at request time, with its transfer_out row in the ledger) and has not yet
+  // landed. Debiting up front is what stops the same dollars being spent twice
+  // while the cooling-off period runs; cancelling credits them back.
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS goals (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id   INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        name         TEXT    NOT NULL,
+        target_cents INTEGER NOT NULL,
+        saved_cents  INTEGER NOT NULL DEFAULT 0,
+        target_date  TEXT,
+        status       TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'released')),
+        sort_order   INTEGER NOT NULL DEFAULT 0,
+        reached_at   TEXT,
+        released_at  TEXT,
+        created_at   TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_goals_account ON goals(account_id)`);
+  } catch (_) {}
+
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS pending_transfers (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        to_account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        from_goal_id       INTEGER REFERENCES goals(id) ON DELETE SET NULL,
+        amount_cents       INTEGER NOT NULL,
+        description        TEXT    NOT NULL DEFAULT '',
+        execute_at         TEXT    NOT NULL,
+        created_by_user_id INTEGER NOT NULL REFERENCES users(id),
+        created_at         TEXT    NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_pending_transfers_from ON pending_transfers(from_account_id)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_pending_transfers_to   ON pending_transfers(to_account_id)`);
+  } catch (_) {}
+
+
+  // v99: a goals account can never hold less than nothing.
+  //
+  // The routes already refuse every way of getting there, but "goals cannot go
+  // negative" is a property of the data, not of anyone remembering to check --
+  // and the debit that slipped through was in recurringRuleService, which no
+  // route guard covers. A CHECK makes the whole class of bug loud rather than
+  // silent: any future path that tries it throws and rolls back, instead of
+  // leaving goals on the page claiming money the account no longer has.
+  //
+  // Other account types are deliberately NOT constrained: a parent is allowed to
+  // overdraw those on purpose.
+  const accountsCheck = db.prepare(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'accounts'`
+  ).get()?.sql || '';
+  if (!accountsCheck.includes('goals_never_negative')) {
+    // Refuse to add the constraint over data that already violates it -- the
+    // rebuild's INSERT would fail and take the database with it. Clamping the
+    // balance instead would silently invent or destroy money, which is worse
+    // than carrying on unconstrained and saying so.
+    const offenders = db.prepare(
+      `SELECT COUNT(*) AS n FROM accounts WHERE type = 'goals' AND balance_cents < 0`
+    ).get().n;
+    if (offenders > 0) {
+      console.warn(
+        `[migrations] v99 skipped: ${offenders} goals account(s) already hold a negative `
+        + 'balance. Fix those balances, then restart to apply the constraint.',
+      );
+    } else {
+      db.pragma('foreign_keys = OFF');
+      db.exec(`DROP TABLE IF EXISTS accounts_v99`);
+      db.exec(`
+        CREATE TABLE accounts_v99 (
+          id               INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          name             TEXT    NOT NULL,
+          type             TEXT    NOT NULL CHECK (type IN ('main', 'savings', 'charity', 'custom', 'goals')),
+          balance_cents    INTEGER NOT NULL DEFAULT 0,
+          is_active        INTEGER NOT NULL DEFAULT 1,
+          sort_order       INTEGER NOT NULL DEFAULT 0,
+          created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+          interest_bp      INTEGER NOT NULL DEFAULT 0,
+          interest_period  TEXT    NOT NULL DEFAULT 'week' CHECK (interest_period IN ('week', 'month')),
+          interest_anchor  TEXT,
+          low_water_cents  INTEGER,
+          cooldown_seconds INTEGER NOT NULL DEFAULT 0,
+          CONSTRAINT goals_never_negative CHECK (type != 'goals' OR balance_cents >= 0)
+        );
+        INSERT INTO accounts_v99 SELECT * FROM accounts;
+        DROP TABLE accounts;
+        ALTER TABLE accounts_v99 RENAME TO accounts;
+        CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
+      `);
+      db.pragma('foreign_keys = ON');
+    }
+  }
+
 }

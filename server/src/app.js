@@ -12,6 +12,7 @@ import familyRouter from './routes/family.js';
 import dashboardRouter from './routes/dashboard.js';
 import deviceRouter from './routes/device.js';
 import accountsRouter from './routes/accounts.js';
+import goalsRouter from './routes/goals.js';
 import choresRouter from './routes/chores.js';
 import ticketsRouter from './routes/tickets.js';
 import rewardsRouter from './routes/rewards.js';
@@ -135,6 +136,7 @@ const deviceLimiter = rateLimit({
 app.use('/api/device', deviceLimiter, deviceRouter);
 
 app.use('/api/users', accountsRouter);
+app.use('/api/users', goalsRouter);
 app.use('/api/users', choresRouter);
 app.use('/api/users', ticketsRouter);
 app.use('/api/users', rewardsRouter);

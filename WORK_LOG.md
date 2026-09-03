@@ -1,5 +1,185 @@
 # Work Log
 
+## Session Start: 2026-09-02 16:19 EDT (afternoon)
+
+### 2026-09-02 — A goals account can never go negative
+
+Made the invariant a property of the data rather than of remembering to check.
+Migration v99 rebuilds accounts with `CONSTRAINT goals_never_negative CHECK (type
+!= 'goals' OR balance_cents >= 0)`. Other types are deliberately unconstrained —
+a parent is allowed to overdraw those on purpose.
+
+The migration refuses to add the constraint if any goals account is ALREADY
+negative, warning instead: the rebuild's INSERT would fail and take the database
+with it, and clamping the balance would silently invent or destroy money.
+
+The hole that prompted it: `recurringRuleService.runTransferForDate` debited with
+no guard at all, so a recurring transfer out of a goals account would have driven
+it through the invariant every week with nobody watching. It now checks the
+unassigned pool (or plain balance, for other types) and skips the occurrence with
+a console warning rather than corrupting — a rule that visibly did not run beats
+silently draining a kid's goals.
+
+Correction to the previous entry: manual_adjustment is NOT an escape hatch for
+going negative. It sits in the isCredit list and amount_cents is positive-only, so
+it can only ever ADD. The comment and test name claiming otherwise were wrong and
+are fixed.
+
+73 server tests pass, including two that assert the constraint bites on a raw
+UPDATE and that other account types are still free to go negative. Verified live:
+`UPDATE accounts SET balance_cents = -100 WHERE type='goals'` is rejected on the
+dev DB.
+
+**Files changed:** `server/src/db/migrations.js`, `server/src/db/schema.sql`,
+`server/src/services/recurringRuleService.js`, `server/src/routes/accounts.js`,
+`server/tests/goals.test.js`
+
+### 2026-09-02 — Overdrafts, taking money back out, and a lying balance
+
+Three things off the back of testing the goals account.
+
+**Overdrafts: refused for kids, warned-about for parents.** A kid cannot spend
+money that isn't there — that is the whole lesson. A parent can, because
+recording money already spent sometimes means going negative on purpose; the
+dialog shows a live amber warning naming the shortfall as they type, so it is a
+choice rather than a surprise. Kids get the same check in red. manual_adjustment
+stays unguarded either way.
+
+The GOALS guard binds parents too, unlike the overdraft rule. An overdrawn
+account is a negative number that still adds up; a goals account below the sum of
+its goals does not — every goal on the page would claim money that isn't there.
+
+The goals invariant itself was already holding: the $7 transfer out of Goals that
+looked wrong was legal, because unassigned was exactly $7 at the time.
+
+**"Take some out" per goal**, using the same counting popover as putting money in,
+with the goal as the source and its saved amount as the ceiling. It routes through
+the withdraw endpoint, so the cooling-off period applies instead of being bypassed
+by a plain transfer — which was the only way out of a goal before.
+
+**A parent waits like everyone else**, and can then skip it: `release-now`, parent
+only, behind a confirm that names the remaining time. Deliberately a second act
+rather than a flag on the withdrawal — the decision gets made in front of the
+countdown, not before it starts.
+
+**The balance was lying.** A rejected transaction left its optimistic Dexie write
+in place and counted on "the next refresh" to tidy up, so the card showed a
+balance that never existed next to a toast saying the move failed. Both optimistic
+paths (useOfflineBank AND UnifiedBankDialog, which each keep their own copy of the
+logic) now re-pull from the server on a 4xx via `offline/reconcileBank.js`. The
+sync engine also stops retrying 400/404/422 three times — the server will not
+change its answer, and a non-empty queue blocks the pull that would fix the cache.
+This was the "it then just now undid the $5 transfer" — it was self-correcting all
+along, just minutes later.
+
+71 server tests pass.
+
+**Files changed:** `server/src/routes/accounts.js`, `server/src/routes/goals.js`,
+`server/tests/goals.test.js`, `client/src/offline/reconcileBank.js` (new),
+`client/src/offline/syncEngine.js`, `client/src/offline/hooks/useOfflineBank.js`,
+`client/src/components/bank/UnifiedBankDialog.jsx`,
+`client/src/components/bank/GoalsPanel.jsx`, `client/src/api/accounts.api.js`,
+`client/src/utils/formatCents.js` (import only)
+
+### 2026-09-02 — Goals account: built, server + client
+
+Migration v98. `accounts.type` gains 'goals' and `transactions.type` gains
+'interest' — both CHECK constraints, so both tables were rebuilt the way v8 did
+for tithing→charity. New `goals` and `pending_transfers` tables; five new columns
+on accounts for the two settings a parent fixes at creation (interest_bp +
+interest_period, cooldown_seconds) and the two the service keeps (interest_anchor,
+low_water_cents).
+
+`goalsService.js` settles interest and cooling-off periods LAZILY ON READ, like
+recurringRuleService and assignmentRotation — no cron. It catches up every closed
+period, compounding, so a box that was off all weekend still pays correctly.
+Interest is paid on the LOWEST balance the period saw: `noteLowWater()` runs after
+every mutation touching a goals account, so a Wednesday withdrawal costs the whole
+week's interest without any extra UI saying so.
+
+Escrow: an early withdrawal debits the goals account and writes its transfer_out
+immediately, then parks the money in `pending_transfers` until `execute_at`. That
+is what stops the same dollars being spent twice mid-wait. Reaching a goal skips
+all of it and releases instantly.
+
+The invariant that needed guarding: a goals account's balance is spoken for by its
+goals, so a plain transfer/withdraw out of one is capped at the unassigned pool —
+otherwise the goals would claim more than the account holds.
+
+Client: GoalsPanel + GoalFormModal + a pick-a-goal dialog, and MoneyPopover gained
+three optional props (`goal`, `exchangeLabel`, `setAmountLabel`) rather than a
+third mode — filling a goal IS the existing count-out-an-amount interaction with
+the destination named, so it rides on `onSetAmount`. Receiving a deposit now
+offers the goal picker once the money lands.
+
+Three real bugs found by actually driving it, not by the tests:
+- `useGoals` never re-armed its `mounted` ref on StrictMode's remount, so the
+  panel said "Loading goals…" forever.
+- GoalFormModal stayed mounted, so `useState(goal?.name)` ran once and every edit
+  after the first opened blank. Now keyed + conditionally mounted.
+- Giving up on a goal closed it, which took its countdown card away with it — the
+  copy promises you can change your mind, and there was no way to. Added a
+  panel-level strip for orphaned pending transfers, and cancelling one now
+  REOPENS the abandoned goal rather than dumping the money in the pool.
+
+64 server tests pass. Dev DB backed up to data/family.db.bak-pre-goals-* before
+the table rebuilds; row counts verified identical after.
+
+**Files changed:** `server/src/db/migrations.js`, `server/src/db/schema.sql`,
+`server/src/services/goalsService.js` (new), `server/src/routes/goals.js` (new),
+`server/src/routes/accounts.js`, `server/src/app.js`, `server/tests/goals.test.js`
+(new), `server/tests/setup.js`, `client/src/hooks/useGoals.js` (new),
+`client/src/components/bank/GoalsPanel.jsx` (new),
+`client/src/components/bank/GoalFormModal.jsx` (new),
+`client/src/components/bank/MoneyPopover.jsx`,
+`client/src/components/bank/AccountCard.jsx`, `client/src/pages/KidBankPage.jsx`,
+`client/src/api/accounts.api.js`
+
+### 2026-09-02 — Goals account: mockups on a design canvas
+
+Five artboards for the Goals account, matched to the real app's tokens (indigo
+#6366f1 ramp, border-2/rounded-xl cards, mono #15803d money, the app's existing
+gray-200 track / green-500 progress fill, MoneyPopover's 25px soft zone borders):
+account view, pick-a-goal list, drag-money fill, parent setup modal, kid goal
+modal (add/edit tweak). Each carries a dark-mode toggle.
+
+Filling a goal is TWO screens, not one: the modal is a list of goals, the kid
+picks one, then the standard two-zone drag panel opens with that goal as the
+destination, and finishing returns to the list until they say they're done.
+Cramming goals into the drag panel's bottom zone was the first attempt and it
+fought the existing component.
+
+Two things the mockups decided: the cooldown countdown lives ON the goal it came
+from (plus a one-line countdown on both account cards), and the cancel button
+reads "Keep it saved" — changing your mind should be the easy path. Reaching a
+goal gets no countdown at all; the absence IS the reward.
+
+Noted while drawing: CurrencyDisplay uses text-green-700 with no dark: variant,
+so every balance in the app sits at roughly 2.8:1 on gray-800. The mockups use
+#4ade80 in dark instead.
+
+**Files changed:** `WORK_LOG.md` (mockups live on the canvas, not in the repo)
+
+### 2026-09-02 — Goals account: design settled, not yet built
+
+Scoped a new `goals` account type for kids. Settled: goals live as rows inside a
+single goals account (not one account per goal); cooldown transfers debit the
+source immediately and hold in escrow; reaching a goal releases money instantly,
+cooldown applies only to early exits; interest is a parent-set rate on the
+period's LOWEST balance, so a mid-week withdrawal costs the whole week.
+
+Notes for the build: `accounts.type` CHECK needs a table rebuild to add 'goals'
+(same move as v8 tithing→charity). No cron exists in this codebase — recurring
+rules and assignment rotation resolve lazily on read, so maturing cooldowns and
+posting interest should too. `MoneyPopover`'s `receiveMode`/`receiveAllocations`
+already does drag-the-coins-into-buckets, but today's allocations are parent-set
+and validated to the exact cent; goal-filling is kid-chosen and free-form.
+
+Open: the pending-deposit ceremony only fires for `require_currency_work` kids,
+so non-currency-work kids have no deposit moment to hang "fill a goal?" on.
+
+**Files changed:** none yet
+
 ## Session Start: 2026-08-21 09:49 EDT (morning)
 
 ### 2026-08-24 — Container timezone was Denver; family is Eastern

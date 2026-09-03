@@ -174,9 +174,16 @@ export default function useOfflineBank(userId) {
         return;
       } catch (err) {
         if (err.response?.status >= 400 && err.response?.status < 500) {
-          // Server rejected (4xx). The optimistic write reconciles away on the next
-          // refresh — surface the reason so it doesn't silently vanish.
+          // Server rejected (4xx) and always will — this is not a retry case.
+          // Undo the optimistic write NOW rather than waiting for some later
+          // refresh: leaving it on screen shows a balance that never existed,
+          // beside a toast saying the move failed. Which one does the reader
+          // believe? (Overdrawing used to be legal, so this path was rare.)
           showToast(err.response.data?.error || 'Transaction was rejected.', 5000);
+          // refresh() bails while the sync engine holds the lock, and this undo
+          // must not be skippable — go straight to the server.
+          const { reconcileBank } = await import('../reconcileBank.js');
+          await reconcileBank(userId);
           return;
         }
       }

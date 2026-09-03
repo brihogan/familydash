@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faMoneyBills, faChevronDown } from '@fortawesome/free-solid-svg-icons';
+import { faMoneyBills, faChevronDown, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import Modal from '../shared/Modal.jsx';
 import MoneyPopover from './MoneyPopover.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -11,6 +11,7 @@ import db from '../../offline/db.js';
 import { enqueue } from '../../offline/mutationQueue.js';
 import { showToast } from '../shared/Toast.jsx';
 import CurrencyWorkNotice, { buildDefaultAllocations } from './CurrencyWorkNotice.jsx';
+import { formatCents } from '../../utils/formatCents.js';
 
 // Frontend deposit sub-types — all map to 'deposit' or 'allowance' / 'manual_adjustment' on the API
 const DEPOSIT_TYPES = [
@@ -559,10 +560,12 @@ export default function UnifiedBankDialog({
             await enqueue('BANK_TRANSACTION', { userId, accountId: effectiveSrcId, data });
             showToast('Saved locally — will sync when online');
           } else {
-            // Server rejected this transaction (4xx). The optimistic write gets
-            // reconciled away on the next bank refresh — surface the reason so it
-            // doesn't silently "un-happen" with no explanation.
+            // Server rejected this transaction (4xx) and will reject it again, so
+            // undo the optimistic write now instead of leaving a balance on screen
+            // that never existed next to a toast saying the move failed.
             showToast(err.response.data?.error || 'Transaction was rejected.', 5000);
+            const { reconcileBank } = await import('../../offline/reconcileBank.js');
+            await reconcileBank(userId);
           }
         }
       } else {
@@ -586,6 +589,18 @@ export default function UnifiedBankDialog({
       setSubmitting(false);
     }
   };
+
+  // Warn before the submit, not after it. A parent is allowed to overdraw; a kid
+  // is not, and the server says so either way — but being told the balance won't
+  // cover it while you can still change the number beats a toast after the fact.
+  const overdraftCents = (() => {
+    if (mode !== 'transfer' && mode !== 'withdraw') return 0;
+    const srcAcct = sourceAccount || ownAccounts.find((a) => a.id === parseInt(srcId, 10));
+    if (!srcAcct) return 0;
+    const cents = Math.round(parseFloat(dollars || '0') * 100);
+    if (!Number.isFinite(cents) || cents <= 0) return 0;
+    return Math.max(0, cents - (srcAcct.balance_cents || 0));
+  })();
 
   const groupedDest = groupByOwner(destAccounts);
   const dashboardMode = !sourceAccount; // no pre-selected account → show account selector
@@ -745,6 +760,33 @@ export default function UnifiedBankDialog({
             </div>
           )}
         </div>
+
+        {/* ── Not enough in the account ── */}
+        {overdraftCents > 0 && (
+          <div className={`flex items-start gap-2.5 p-3 rounded-lg border ${
+            isParent
+              ? 'bg-amber-50 dark:bg-amber-900/25 border-amber-200 dark:border-amber-900'
+              : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800'
+          }`}>
+            <FontAwesomeIcon
+              icon={faTriangleExclamation}
+              className={`mt-0.5 shrink-0 ${isParent ? 'text-amber-600 dark:text-amber-400' : 'text-red-500'}`}
+            />
+            <p className={`text-xs leading-relaxed ${
+              isParent ? 'text-amber-800 dark:text-amber-300' : 'text-red-700 dark:text-red-400'
+            }`}>
+              {isParent ? (
+                <>
+                  That&rsquo;s <strong>{formatCents(overdraftCents)}</strong> more than the account holds.
+                  Going ahead leaves it overdrawn — fine if you meant it, but the kid will see a
+                  negative balance.
+                </>
+              ) : (
+                <>You only have <strong>{formatCents(Math.max(0, (sourceAccount || ownAccounts.find((a) => a.id === parseInt(srcId, 10)))?.balance_cents || 0))}</strong> in there.</>
+              )}
+            </p>
+          </div>
+        )}
 
         {/* ── Currency work notice + sub-account splits ── */}
         {mode === 'deposit' && isParent && requireCurrencyWork && (

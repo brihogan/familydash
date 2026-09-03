@@ -38,14 +38,23 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens(user_id);
 
 CREATE TABLE IF NOT EXISTS accounts (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name          TEXT    NOT NULL,
-  type          TEXT    NOT NULL CHECK (type IN ('main', 'savings', 'charity', 'custom')),
-  balance_cents INTEGER NOT NULL DEFAULT 0,
-  is_active     INTEGER NOT NULL DEFAULT 1,
-  sort_order    INTEGER NOT NULL DEFAULT 0,
-  created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name             TEXT    NOT NULL,
+  type             TEXT    NOT NULL CHECK (type IN ('main', 'savings', 'charity', 'custom', 'goals')),
+  balance_cents    INTEGER NOT NULL DEFAULT 0,
+  is_active        INTEGER NOT NULL DEFAULT 1,
+  sort_order       INTEGER NOT NULL DEFAULT 0,
+  created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
+  -- 'goals' accounts only; zero/NULL everywhere else. See migrations v98.
+  interest_bp      INTEGER NOT NULL DEFAULT 0,
+  interest_period  TEXT    NOT NULL DEFAULT 'week' CHECK (interest_period IN ('week', 'month')),
+  interest_anchor  TEXT,
+  low_water_cents  INTEGER,
+  cooldown_seconds INTEGER NOT NULL DEFAULT 0,
+  -- Goals partition their account's balance, so a negative one would leave every
+  -- goal claiming money that isn't there. Other types may be overdrawn on purpose.
+  CONSTRAINT goals_never_negative CHECK (type != 'goals' OR balance_cents >= 0)
 );
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
 
@@ -55,7 +64,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   amount_cents       INTEGER NOT NULL,
   type               TEXT    NOT NULL CHECK (type IN (
                        'deposit', 'withdraw', 'transfer_in', 'transfer_out',
-                       'allowance', 'manual_adjustment'
+                       'allowance', 'manual_adjustment', 'interest'
                      )),
   description        TEXT    NOT NULL DEFAULT '',
   linked_account_id  INTEGER REFERENCES accounts(id) ON DELETE SET NULL,

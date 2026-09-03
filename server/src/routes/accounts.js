@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/requireRole.js';
 import { requireOwnOrParent } from '../middleware/requireOwnOrParent.js';
 import { insertActivity } from '../services/activityService.js';
 import { processRecurringRules } from '../services/recurringRuleService.js';
+import { processGoalsAccounts, noteLowWater, unassignedCents } from '../services/goalsService.js';
 import { assertSameFamily, assertAccountOwner } from '../utils/assertions.js';
 
 const router = Router();
@@ -17,12 +18,34 @@ router.get('/:id/accounts', authenticate, requireOwnOrParent, (req, res, next) =
     const userId = parseInt(req.params.id, 10);
     const target = assertSameFamily(userId, req.user.familyId);
     processRecurringRules(req.user.familyId);
+    processGoalsAccounts(req.user.familyId);
 
     const accounts = db.prepare(`
-      SELECT id, user_id, name, type, balance_cents, sort_order, created_at
+      SELECT id, user_id, name, type, balance_cents, sort_order, created_at,
+             interest_bp, interest_period, cooldown_seconds
       FROM accounts WHERE user_id = ? AND is_active = 1
       ORDER BY sort_order ASC, id ASC
     `).all(userId);
+
+    // A goals account's balance is partitioned by its goals, so the page needs
+    // to know how much of it no goal has claimed and what is on its way out.
+    for (const account of accounts) {
+      if (account.type !== 'goals') continue;
+      account.unassigned_cents = unassignedCents(account.id);
+      account.pending_out_cents = db.prepare(
+        'SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pending_transfers WHERE from_account_id = ?'
+      ).get(account.id).n;
+      account.pending_in_cents = db.prepare(
+        'SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pending_transfers WHERE to_account_id = ?'
+      ).get(account.id).n;
+    }
+    // Money on its way IN also matters on the destination card, whatever its type.
+    for (const account of accounts) {
+      if (account.type === 'goals') continue;
+      account.pending_in_cents = db.prepare(
+        'SELECT COALESCE(SUM(amount_cents), 0) AS n FROM pending_transfers WHERE to_account_id = ?'
+      ).get(account.id).n;
+    }
     res.json({ accounts });
   } catch (err) {
     next(err);
@@ -31,9 +54,19 @@ router.get('/:id/accounts', authenticate, requireOwnOrParent, (req, res, next) =
 
 // ─── POST /api/users/:id/accounts ─────────────────────────────────────────
 
+const GoalsSettingsSchema = {
+  // Basis points, so 2% is 200 and a half-percent is expressible. Capped at
+  // 100% a period — past that the lesson stops being about saving.
+  interest_bp: z.number().int().min(0).max(10000).optional(),
+  interest_period: z.enum(['week', 'month']).optional(),
+  // Zero means no wait at all. Capped at 30 days.
+  cooldown_seconds: z.number().int().min(0).max(2592000).optional(),
+};
+
 const CreateAccountSchema = z.object({
   name: z.string().min(1).max(100),
-  type: z.enum(['savings', 'charity', 'custom']),
+  type: z.enum(['savings', 'charity', 'custom', 'goals']),
+  ...GoalsSettingsSchema,
 });
 
 router.post('/:id/accounts', authenticate, requireRole('parent'), (req, res, next) => {
@@ -42,10 +75,25 @@ router.post('/:id/accounts', authenticate, requireRole('parent'), (req, res, nex
     assertSameFamily(userId, req.user.familyId);
     const body = CreateAccountSchema.parse(req.body);
 
+    // One goals account per kid: goals live inside it, and a second one would
+    // just split the pool and the interest with nothing gained.
+    if (body.type === 'goals') {
+      const existing = db.prepare(
+        `SELECT id FROM accounts WHERE user_id = ? AND type = 'goals' AND is_active = 1`
+      ).get(userId);
+      if (existing) return res.status(400).json({ error: 'That kid already has a goals account.' });
+    }
+
     const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM accounts WHERE user_id = ?').get(userId).m;
     const result = db.prepare(`
-      INSERT INTO accounts (user_id, name, type, sort_order) VALUES (?, ?, ?, ?)
-    `).run(userId, body.name, body.type, maxOrder + 1);
+      INSERT INTO accounts (user_id, name, type, sort_order, interest_bp, interest_period, cooldown_seconds)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      userId, body.name, body.type, maxOrder + 1,
+      body.interest_bp ?? 0,
+      body.interest_period ?? 'week',
+      body.cooldown_seconds ?? 0,
+    );
 
     const account = db.prepare('SELECT * FROM accounts WHERE id = ?').get(result.lastInsertRowid);
     res.status(201).json(account);
@@ -58,8 +106,9 @@ router.post('/:id/accounts', authenticate, requireRole('parent'), (req, res, nex
 
 const PatchAccountSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  type: z.enum(['main', 'savings', 'charity', 'custom']).optional(),
+  type: z.enum(['main', 'savings', 'charity', 'custom', 'goals']).optional(),
   sort_order: z.number().int().optional(),
+  ...GoalsSettingsSchema,
 }).strict();
 
 router.patch('/:id/accounts/:aid', authenticate, requireRole('parent'), (req, res, next) => {
@@ -74,6 +123,9 @@ router.patch('/:id/accounts/:aid', authenticate, requireRole('parent'), (req, re
     if (body.name !== undefined) { updates.push('name = ?'); values.push(body.name); }
     if (body.type !== undefined) { updates.push('type = ?'); values.push(body.type); }
     if (body.sort_order !== undefined) { updates.push('sort_order = ?'); values.push(body.sort_order); }
+    if (body.interest_bp !== undefined) { updates.push('interest_bp = ?'); values.push(body.interest_bp); }
+    if (body.interest_period !== undefined) { updates.push('interest_period = ?'); values.push(body.interest_period); }
+    if (body.cooldown_seconds !== undefined) { updates.push('cooldown_seconds = ?'); values.push(body.cooldown_seconds); }
     if (!updates.length) return res.status(400).json({ error: 'Nothing to update.' });
 
     values.push(accountId);
@@ -217,6 +269,45 @@ router.post('/:id/accounts/:aid/transactions', authenticate, requireOwnOrParent,
       }
     }
 
+    // A kid cannot spend money that isn't there — that is the whole lesson. A
+    // parent can: recording money already spent, or squaring up a real-world
+    // debt, sometimes means going negative on purpose. The dialog warns them
+    // first, so it is a choice rather than a surprise.
+    //
+    // (manual_adjustment is NOT the escape hatch for going negative — it is in
+    // the credit list above and amount_cents is positive-only, so it can only
+    // ever add. Correcting a balance downwards means a withdraw.)
+    if (['transfer_out', 'withdraw'].includes(body.type)
+        && body.amount_cents > account.balance_cents
+        && req.user.role !== 'parent') {
+      return res.status(400).json({
+        error: account.balance_cents > 0
+          ? `Only $${(account.balance_cents / 100).toFixed(2)} in ${account.name}.`
+          : `There is no money in ${account.name}.`,
+      });
+    }
+
+    // A goals account's balance is partitioned by its goals. Money inside a goal
+    // leaves through /goals/:gid/withdraw, which decrements the goal and applies
+    // the cooling-off period; a plain transfer or withdrawal here would leave the
+    // goals holding more than the account contains. Only the unassigned pool is
+    // reachable this way.
+    //
+    // This one binds PARENTS TOO, unlike the overdraft rule above. An overdrawn
+    // account is just a negative number and still adds up; a goals account below
+    // the sum of its goals does not — every goal on the page would be claiming
+    // money that isn't there. A parent who means it takes it out of the goal.
+    if (account.type === 'goals' && ['transfer_out', 'withdraw'].includes(body.type)) {
+      const pool = unassignedCents(accountId);
+      if (body.amount_cents > pool) {
+        return res.status(400).json({
+          error: pool > 0
+            ? `Only $${(pool / 100).toFixed(2)} in ${account.name} isn't in a goal. Take the rest out of a goal first.`
+            : `Every dollar in ${account.name} is in a goal. Take it out of a goal first.`,
+        });
+      }
+    }
+
     if (body.type === 'transfer_out') {
       if (!body.to_account_id) return res.status(400).json({ error: 'to_account_id required for transfers.' });
 
@@ -275,6 +366,8 @@ router.post('/:id/accounts/:aid/transactions', authenticate, requireOwnOrParent,
       });
 
       const txId = transferTx();
+      noteLowWater(accountId);
+      noteLowWater(body.to_account_id);
       const tx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
       return res.status(201).json(tx);
     }
@@ -338,6 +431,7 @@ router.post('/:id/accounts/:aid/transactions', authenticate, requireOwnOrParent,
     });
 
     const txId = singleTx();
+    noteLowWater(accountId);
     const tx = db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
     res.status(201).json(tx);
   } catch (err) {
@@ -469,6 +563,13 @@ const ClaimSchema = z.object({
     account_id: z.number().int(),
     amount_cents: z.number().int().nonnegative(),
   })).optional(),
+  // Goals the kid chose to fill on the way past. Unlike `allocations` — which a
+  // parent sets and the kid must count out to the cent — these amounts are the
+  // kid's own choice, so they are validated for affordability, not equality.
+  goal_allocations: z.array(z.object({
+    goal_id: z.number().int(),
+    amount_cents: z.number().int().positive(),
+  })).optional(),
 });
 
 router.post('/:id/pending-deposits/:pdid/claim', authenticate, requireOwnOrParent, (req, res, next) => {
@@ -511,6 +612,23 @@ router.post('/:id/pending-deposits/:pdid/claim', authenticate, requireOwnOrParen
     const totalAllocCents = claimedAllocs.reduce((s, a) => s + a.amount_cents, 0);
     const mainCents = pd.amount_cents - totalAllocCents;
 
+    // Goal fills come out of whatever is left after the parent-set splits.
+    const goalAllocs = req.body.goal_allocations || [];
+    const totalGoalCents = goalAllocs.reduce((s, a) => s + a.amount_cents, 0);
+    if (totalGoalCents > mainCents) {
+      return res.status(400).json({ error: 'That is more than you have left to put in goals.' });
+    }
+    const goalRows = [];
+    for (const alloc of goalAllocs) {
+      const goal = db.prepare(`
+        SELECT g.*, a.id AS goals_account_id, a.name AS goals_account_name
+          FROM goals g JOIN accounts a ON a.id = g.account_id
+         WHERE g.id = ? AND a.user_id = ? AND g.status = 'active'
+      `).get(alloc.goal_id, userId);
+      if (!goal) return res.status(404).json({ error: 'Goal not found.' });
+      goalRows.push({ goal, amount_cents: alloc.amount_cents });
+    }
+
     const claimTx = db.transaction(() => {
       // 1. Credit full amount to main (checking) account
       db.prepare('UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ?')
@@ -542,6 +660,31 @@ router.post('/:id/pending-deposits/:pdid/claim', authenticate, requireOwnOrParen
           INSERT INTO transactions (account_id, amount_cents, type, description, linked_account_id, created_by_user_id)
           VALUES (?, ?, 'transfer_in', ?, ?, ?)
         `).run(alloc.account_id, alloc.amount_cents, `Transfer from ${mainAcct?.name || 'Checking'}`, pd.account_id, pd.created_by_user_id);
+      }
+
+      // 3. Fill the goals the kid picked, moving money main -> goals account
+      for (const { goal, amount_cents } of goalRows) {
+        db.prepare('UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?')
+          .run(amount_cents, pd.account_id);
+        db.prepare(`
+          INSERT INTO transactions (account_id, amount_cents, type, description, linked_account_id, created_by_user_id)
+          VALUES (?, ?, 'transfer_out', ?, ?, ?)
+        `).run(pd.account_id, -amount_cents, `Into ${goal.name}`, goal.goals_account_id, pd.created_by_user_id);
+
+        db.prepare('UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ?')
+          .run(amount_cents, goal.goals_account_id);
+        db.prepare(`
+          INSERT INTO transactions (account_id, amount_cents, type, description, linked_account_id, created_by_user_id)
+          VALUES (?, ?, 'transfer_in', ?, ?, ?)
+        `).run(goal.goals_account_id, amount_cents, `Into ${goal.name}`, pd.account_id, pd.created_by_user_id);
+
+        db.prepare('UPDATE goals SET saved_cents = saved_cents + ? WHERE id = ?')
+          .run(amount_cents, goal.id);
+        const after = db.prepare('SELECT saved_cents, target_cents, reached_at FROM goals WHERE id = ?').get(goal.id);
+        if (after.saved_cents >= after.target_cents && !after.reached_at) {
+          db.prepare(`UPDATE goals SET reached_at = datetime('now') WHERE id = ?`).run(goal.id);
+        }
+        noteLowWater(goal.goals_account_id);
       }
 
       db.prepare('DELETE FROM pending_deposits WHERE id = ?').run(pdId);

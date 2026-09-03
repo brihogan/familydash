@@ -22,8 +22,26 @@ export const accountsApi = {
 
   getPendingDeposits: (userId) =>
     client.get(`/users/${userId}/pending-deposits`).then((r) => r.data),
-  claimPendingDeposit: (userId, pdId, amount_cents, allocations) =>
-    client.post(`/users/${userId}/pending-deposits/${pdId}/claim`, { amount_cents, allocations }).then((r) => r.data),
+  claimPendingDeposit: (userId, pdId, amount_cents, allocations, goal_allocations) =>
+    client.post(`/users/${userId}/pending-deposits/${pdId}/claim`, { amount_cents, allocations, goal_allocations }).then((r) => r.data),
   deletePendingDeposit: (userId, pdId) =>
     client.delete(`/users/${userId}/pending-deposits/${pdId}`).then((r) => r.data),
+
+  // ── Goals ──────────────────────────────────────────────────────────────────
+  getGoals: (userId) => client.get(`/users/${userId}/goals`).then((r) => r.data),
+  createGoal: (userId, data) => client.post(`/users/${userId}/goals`, data).then((r) => r.data),
+  updateGoal: (userId, goalId, data) =>
+    client.patch(`/users/${userId}/goals/${goalId}`, data).then((r) => r.data),
+  deleteGoal: (userId, goalId) =>
+    client.delete(`/users/${userId}/goals/${goalId}`).then((r) => r.data),
+  fundGoal: (userId, goalId, data) =>
+    client.post(`/users/${userId}/goals/${goalId}/fund`, data).then((r) => r.data),
+  releaseGoal: (userId, goalId) =>
+    client.post(`/users/${userId}/goals/${goalId}/release`, {}).then((r) => r.data),
+  withdrawFromGoal: (userId, goalId, data) =>
+    client.post(`/users/${userId}/goals/${goalId}/withdraw`, data).then((r) => r.data),
+  cancelPendingTransfer: (userId, ptId) =>
+    client.post(`/users/${userId}/pending-transfers/${ptId}/cancel`, {}).then((r) => r.data),
+  releasePendingTransferNow: (userId, ptId) =>
+    client.post(`/users/${userId}/pending-transfers/${ptId}/release-now`, {}).then((r) => r.data),
 };

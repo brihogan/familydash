@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMoneyBills } from '@fortawesome/free-solid-svg-icons';
 import CurrencyDisplay from '../shared/CurrencyDisplay.jsx';
+import { formatCents } from '../../utils/formatCents.js';
 import MoneyPopover from './MoneyPopover.jsx';
 
 export default function AccountCard({ account, selected, onClick, onEdit }) {
@@ -32,6 +33,23 @@ export default function AccountCard({ account, selected, onClick, onEdit }) {
         </p>
         <p className="text-xs text-gray-400 dark:text-gray-500 capitalize mb-2">{account.type}</p>
         <CurrencyDisplay cents={account.balance_cents} className="text-xl font-bold" />
+
+        {/* Escrow: money that has left one account and not yet landed in the
+            other shows on BOTH cards, so the balances always add up on screen. */}
+        {(account.pending_in_cents > 0 || account.pending_out_cents > 0) && (
+          <div className="mt-1.5 flex flex-col gap-0.5">
+            {account.pending_in_cents > 0 && (
+              <p className="font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                +{formatCents(account.pending_in_cents)} on the way
+              </p>
+            )}
+            {account.pending_out_cents > 0 && (
+              <p className="font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                &minus;{formatCents(account.pending_out_cents)} on the way out
+              </p>
+            )}
+          </div>
+        )}
 
         {onEdit && (
           <button

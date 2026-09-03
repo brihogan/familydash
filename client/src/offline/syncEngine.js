@@ -66,8 +66,14 @@ async function processQueue() {
         if (err.response?.status === 409) {
           // Conflict — accept server state, remove from queue
           await remove(mutation.id);
+        } else if (err.response && [400, 404, 422].includes(err.response.status)) {
+          // The server rejected the request itself — bad amount, gone, not
+          // allowed. Replaying it three times cannot change that answer, and
+          // every retry keeps the queue non-empty, which blocks the pull that
+          // would clear the stale optimistic write. Drop it and let the pull run.
+          await remove(mutation.id);
         } else if (err.response && err.response.status >= 400 && err.response.status < 500) {
-          // Client error — mark failed (will retry up to 3x)
+          // Other 4xx (auth blips, rate limits) can genuinely succeed on a retry.
           await markFailed(mutation.id, err.response.data?.error || err.message);
         } else {
           // Network error — mark pending again, stop processing
