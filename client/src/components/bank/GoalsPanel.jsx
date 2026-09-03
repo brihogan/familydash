@@ -6,7 +6,7 @@ import {
 import { accountsApi } from '../../api/accounts.api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { formatCents } from '../../utils/formatCents.js';
-import useGoals, { formatCountdown, weeksUntil } from '../../hooks/useGoals.js';
+import useGoals, { formatCountdown, weeksUntil, formatGoalDate } from '../../hooks/useGoals.js';
 import Modal from '../shared/Modal.jsx';
 import MoneyPopover from './MoneyPopover.jsx';
 import GoalFormModal from './GoalFormModal.jsx';
@@ -71,12 +71,15 @@ function PendingActions({ pending, isParent, busy, onCancel, onReleaseNow, cance
 function GoalRow({ goal, pending, cooldown, isParent, onAdd, onRemove, onEdit, onRelease, onCancelPending, onReleaseNow, busy }) {
   const weeks = weeksUntil(goal.target_date);
   const remaining = goal.remaining_cents;
-  const perWeek = weeks && weeks > 0 && remaining > 0 ? Math.ceil(remaining / weeks) : null;
+  // The figure the kid actually dragged, when we have it. Goals made before it
+  // was stored fall back to deriving it, which runs a little under.
+  const perWeek = goal.weekly_cents
+    || (weeks > 0 && remaining > 0 ? Math.ceil(remaining / weeks) : null);
 
   if (goal.reached) {
     return (
       <div className="border border-green-200 dark:border-green-800 rounded-xl p-3.5 bg-green-50 dark:bg-green-900/25">
-        <div className="flex justify-between items-baseline gap-3">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-0.5 sm:gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <FontAwesomeIcon icon={faCheck} className="text-green-500 shrink-0" />
             <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{goal.name}</p>
@@ -87,13 +90,13 @@ function GoalRow({ goal, pending, cooldown, isParent, onAdd, onRemove, onEdit, o
           </p>
         </div>
         <ProgressBar percent={100} />
-        <div className="flex justify-between items-center gap-3 mt-3">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-3 mt-3">
           <p className="text-sm font-semibold text-green-700 dark:text-green-400">
             You did it &mdash; no waiting, it&rsquo;s yours.
           </p>
           <button
             type="button" disabled={busy} onClick={() => onRelease(goal)}
-            className="h-11 px-4 rounded-lg bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
+            className="w-full sm:w-auto h-11 px-4 rounded-lg bg-green-500 hover:bg-green-600 disabled:opacity-50 text-white text-sm font-semibold transition-colors shrink-0"
           >
             Move to Checking
           </button>
@@ -104,7 +107,7 @@ function GoalRow({ goal, pending, cooldown, isParent, onAdd, onRemove, onEdit, o
 
   return (
     <div className="border border-gray-200 dark:border-gray-700 rounded-xl p-3.5 bg-white dark:bg-gray-800">
-      <div className="flex justify-between items-baseline gap-3">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-0.5 sm:gap-3">
         <button
           type="button" onClick={() => onEdit(goal)}
           className="group flex items-center gap-1.5 min-w-0 text-left"
@@ -112,36 +115,44 @@ function GoalRow({ goal, pending, cooldown, isParent, onAdd, onRemove, onEdit, o
           <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{goal.name}</p>
           <FontAwesomeIcon icon={faPencil} className="text-[10px] text-gray-300 dark:text-gray-600 group-hover:text-brand-500 transition-colors shrink-0" />
         </button>
-        <p className="font-mono text-sm font-bold text-green-700 dark:text-green-400 whitespace-nowrap">
+        <p className="font-mono text-sm font-bold text-green-700 dark:text-green-400 whitespace-nowrap shrink-0">
           {formatCents(goal.saved_cents)}
           <span className="ml-1 font-normal text-gray-400 dark:text-gray-500">of {formatCents(goal.target_cents)}</span>
+          {remaining > 0 && (
+            <span className="ml-1.5 font-normal text-gray-400 dark:text-gray-500">
+              &middot; {formatCents(remaining)} to go
+            </span>
+          )}
         </p>
       </div>
 
       <ProgressBar percent={goal.percent} muted={!!pending} />
 
-      <div className="flex justify-between items-center gap-3 mt-2">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-3 mt-2">
+        <div className="flex items-center justify-between gap-2 min-w-0 sm:flex-1">
         <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
           {pending
             ? 'Paused while this money is on its way out'
-            : goal.target_date && perWeek
-              ? `By ${goal.target_date} · ${formatCents(perWeek)} a week gets you there`
-              : goal.target_date
-                ? `By ${goal.target_date}`
-                : 'No date set'}
+            : !goal.target_date
+              ? 'No finish date yet'
+              : weeks === 0
+                ? `Due about now — ${formatGoalDate(goal.target_date)}`
+                : `${perWeek ? `${formatCents(perWeek)} a week · ` : ''}`
+                  + `${weeks} ${weeks === 1 ? 'week' : 'weeks'} to go — about ${formatGoalDate(goal.target_date)}`}
         </p>
+          <p className="font-mono text-xs text-gray-400 dark:text-gray-500 shrink-0">{goal.percent}%</p>
+        </div>
         <div className="flex items-center gap-2 shrink-0">
-          <p className="font-mono text-xs text-gray-400 dark:text-gray-500">{goal.percent}%</p>
           <button
             type="button" disabled={busy} onClick={() => onAdd(goal)}
-            className="h-11 px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
+            className="flex-1 sm:flex-none h-11 px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
           >
             Add money
           </button>
           {goal.saved_cents > 0 && !pending && (
             <button
               type="button" disabled={busy} onClick={() => onRemove(goal)}
-              className="h-11 px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
+              className="flex-1 sm:flex-none h-11 px-3 rounded-lg border border-gray-300 dark:border-gray-600 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
             >
               Take some out
             </button>
@@ -328,22 +339,27 @@ export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPi
       {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
 
       {/* Money no goal has claimed */}
-      <div className="flex items-center gap-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-600 mb-3.5">
-        <div className="min-w-0 flex-1">
+      {/* Stacks on narrow: the explanation gets the full width instead of being
+          squeezed into a column beside the button, and the amount and action
+          drop to their own line. */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-lg bg-gray-50 dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-600 mb-3.5">
+        <div className="min-w-0 sm:flex-1">
           <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">Not in a goal yet</p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
             Interest lands here, and so does anything you moved in without picking a goal.
           </p>
         </div>
-        <p className="font-mono text-base font-bold text-green-700 dark:text-green-400">{formatCents(unassigned)}</p>
-        <button
-          type="button"
-          disabled={busy || unassigned <= 0 || goals.length === 0}
-          onClick={() => setPicking({ fromAccountId: undefined })}
-          className="h-11 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white text-sm font-semibold transition-colors"
-        >
-          Put it in a goal
-        </button>
+        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+          <p className="font-mono text-base font-bold text-green-700 dark:text-green-400">{formatCents(unassigned)}</p>
+          <button
+            type="button"
+            disabled={busy || unassigned <= 0 || goals.length === 0}
+            onClick={() => setPicking({ fromAccountId: undefined })}
+            className="h-11 px-4 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-40 text-white text-sm font-semibold transition-colors"
+          >
+            Put it in a goal
+          </button>
+        </div>
       </div>
 
       {/* Money on its way out that no longer has a goal card to sit on */}

@@ -1269,6 +1269,15 @@ export function runMigrations(db) {
   //
   // Other account types are deliberately NOT constrained: a parent is allowed to
   // overdraw those on purpose.
+  // v100: remember the weekly figure the kid actually chose.
+  //
+  // The goal stores a target DATE, and a per-week amount recomputed from it
+  // drifts: $10 a week against $39 remaining rounds to 4 weeks, which reads
+  // back as $9.75. Close enough for pacing, wrong enough to contradict the
+  // slider the kid just dragged. NULL on older goals, which fall back to the
+  // derived figure.
+  try { db.exec(`ALTER TABLE goals ADD COLUMN weekly_cents INTEGER`); } catch (_) {}
+
   const accountsCheck = db.prepare(
     `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'accounts'`
   ).get()?.sql || '';

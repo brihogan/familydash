@@ -2,6 +2,24 @@
 
 ## Session Start: 2026-09-02 16:19 EDT (afternoon)
 
+### 2026-09-03 — Goals panel stacks on narrow
+
+Everything on the goals panel was a single flex row, so at 375px the "Not in a
+goal yet" description was squeezed into a ~90px column beside the button, and
+the goal card crammed name, money, pacing, percent and two buttons into two
+cramped lines.
+
+Both now stack below sm and keep the wide layout above it. A goal card on a
+phone reads: name, then the money, then the bar, then pacing + percent, then
+the two buttons sharing a final row. Measured at 375px and 1024px — no
+horizontal overflow at either, and the desktop layout is byte-for-byte the
+arrangement it had before.
+
+The reached-goal card got the same treatment; it was not asked for, but it is
+the sibling card and would have cramped identically.
+
+**Files changed:** `client/src/components/bank/GoalsPanel.jsx`
+
 ### 2026-09-03 — Goal pacing: drag the weekly amount, not the date
 
 Replaced the "want it by" date picker with a slider for how much a week, and
@@ -14,15 +32,34 @@ goal card's own display — it is derived from the slider rather than typed.
 Editing an existing goal recovers the implied weekly figure from the date
 already on it, so the slider opens where the goal actually stands.
 
-Slider runs $10 to HALF what's left, capped at $50. Half rather than all of
+Slider runs $3 to HALF the goal's PRICE, capped at $50. Sizing it off the
+REMAINDER was wrong: the range shrank every time the kid saved, so the same
+goal offered a smaller weekly maximum each week — the control moved under
+someone who had done nothing but the right thing. Half rather than all of
 it because a goal you can finish in one week isn't really a goal — the
 two-week floor keeps the slider honest; the cap stops a $500 goal offering a
 kid $250 a week. Everything snaps to 25c.
 
-The $10 floor collides with small goals — half of a $12 goal is $6, under the
-floor — so where there is nothing left to choose the slider gives way to a
-plain sentence: "small enough that this is the whole plan — two weeks of
-$6.00." Better than a control that cannot move.
+The floor still collides with tiny goals — half of a $5 goal is $2.50, under
+$3 — so where there is nothing left to choose the slider gives way to a plain
+sentence rather than a control that cannot move.
+
+Editing was also re-seeding over the pace recovered from the goal's existing
+date, every time the form opened, so the slider never showed where the goal
+actually stood. Auto-seeding is now for NEW goals only.
+
+The goal readout in the money popover moved to the FLOOR of the drop zone,
+inset 46px/42px so it clears the 25px soft border instead of running under it.
+
+The goal ROW now says what the form said, on two single lines: "$11.00 of
+$50.00 · $39.00 to go" and "$10.00 a week · 4 weeks to go — about Oct 1".
+
+That weekly figure needed a column (v100, goals.weekly_cents). It cannot be
+recovered from the target date: $10 a week against $39 remaining rounds up to
+4 weeks, and dividing back out gives $9.75 — close enough for pacing, wrong
+enough to contradict the slider the kid just dragged. Goals made before the
+column exists fall back to the derived figure, which is why Switch game reads
+$5.31 a week while Watch reads the $10.00 that was actually chosen.
 
 One bug caught while testing: the seed ran once on mount, before the price
 existed, so a new goal opened pinned at the 25c floor — "320 weeks to go",

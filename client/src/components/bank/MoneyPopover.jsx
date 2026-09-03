@@ -1228,7 +1228,14 @@ export default function MoneyPopover({ open, onClose, account, onSetAmount, rece
             {/* Filling a goal: the bar grows as money lands, so the kid sees what
                 the coins in their hand are actually worth to them. */}
             {goal && (
-              <div className="px-6 pt-1.5 pointer-events-none">
+              // Pinned to the FLOOR of the zone, inset past the 25px soft border
+              // (4px overlay inset + 25px band = 29px, plus room to breathe) so
+              // the bar never runs under the darker frame. Money stacks lay out
+              // from the top of the zone, so the bottom stays clear for this.
+              <div
+                className="absolute inset-x-0 bottom-0 pointer-events-none"
+                style={{ padding: '0 46px 42px' }}
+              >
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="font-mono text-[11px] font-bold text-green-700 dark:text-green-400">
                     {formatCents(goal.saved_cents + exchangeTotal)}

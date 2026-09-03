@@ -108,6 +108,7 @@ const CreateGoalSchema = z.object({
   name: z.string().min(1).max(100),
   target_cents: z.number().int().positive(),
   target_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  weekly_cents: z.number().int().positive().nullable().optional(),
   account_id: z.number().int().optional(),
 });
 
@@ -123,9 +124,12 @@ router.post('/:id/goals', authenticate, requireOwnOrParent, (req, res, next) => 
     ).get(account.id).m;
 
     const result = db.prepare(`
-      INSERT INTO goals (account_id, name, target_cents, target_date, sort_order)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(account.id, body.name, body.target_cents, body.target_date || null, maxOrder + 1);
+      INSERT INTO goals (account_id, name, target_cents, target_date, weekly_cents, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      account.id, body.name, body.target_cents, body.target_date || null,
+      body.weekly_cents ?? null, maxOrder + 1,
+    );
 
     insertActivity({
       familyId: req.user.familyId,
@@ -151,6 +155,7 @@ const PatchGoalSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   target_cents: z.number().int().positive().optional(),
   target_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  weekly_cents: z.number().int().positive().nullable().optional(),
   sort_order: z.number().int().optional(),
 }).strict();
 
@@ -163,7 +168,7 @@ router.patch('/:id/goals/:gid', authenticate, requireOwnOrParent, (req, res, nex
     const body = PatchGoalSchema.parse(req.body);
 
     const updates = []; const values = [];
-    for (const field of ['name', 'target_cents', 'target_date', 'sort_order']) {
+    for (const field of ['name', 'target_cents', 'target_date', 'weekly_cents', 'sort_order']) {
       if (body[field] !== undefined) { updates.push(`${field} = ?`); values.push(body[field]); }
     }
     if (!updates.length) return res.status(400).json({ error: 'Nothing to update.' });

@@ -16,10 +16,14 @@ const QUARTER = 25;
 // past this the slider is just a way to make the goal look instantly reachable.
 const WEEKLY_CAP = 5000;
 
-// Floor. Below this the weeks run into the hundreds and the goal stops feeling
-// like a plan. On a goal small enough that half of it is under the floor there
-// is nothing to choose, so the slider gives way to a plain statement.
-const WEEKLY_MIN = 1000;
+// Floor. On a goal small enough that half its price is under this there is
+// nothing left to choose, so the slider gives way to a plain statement.
+const WEEKLY_MIN = 300;
+
+/** Top of the slider: half the goal's PRICE, capped, snapped down to a quarter. */
+function ceilingFor(targetCents) {
+  return Math.max(QUARTER, Math.min(Math.floor(targetCents / 2 / QUARTER) * QUARTER, WEEKLY_CAP));
+}
 
 /**
  * Add or edit one goal. The same form either way — editing just gains the
@@ -39,21 +43,20 @@ export default function GoalFormModal({ open, onClose, goal, cooldownLabel, onSa
   // The other way round — pick a date, be told the weekly figure — asks them to
   // commit to the one number they don't control. A date is still what gets
   // stored; it is just derived rather than typed.
-  // Half of what's left, capped at $50. Half rather than all of it because a
-  // goal you can finish in a single week isn't really a goal — the floor of two
-  // weeks keeps the slider honest. The cap stops an expensive goal offering a
-  // kid a $250-a-week setting it will never hit.
-  const maxPerWeek = Math.max(
-    QUARTER,
-    Math.min(Math.floor(remaining / 2 / QUARTER) * QUARTER, WEEKLY_CAP),
-  );
+  //
+  // The slider's top comes from the goal's PRICE, not from what is left to save.
+  // Tying it to the remainder shrank the range as the goal filled up, so the
+  // same goal offered a smaller weekly maximum every week — the control kept
+  // moving under a kid who had done nothing but save. Half of the price, capped
+  // at $50: half because a goal finishable in one week isn't a goal, and the cap
+  // so a $500 goal doesn't dangle $250 a week.
+  const maxPerWeek = ceilingFor(targetCents);
   const minPerWeek = Math.min(WEEKLY_MIN, maxPerWeek);
   const draggable = maxPerWeek > minPerWeek;
-  const seedFor = (cents) => {
-    const snapped = Math.round(cents / 10 / QUARTER) * QUARTER; // roughly ten weeks
-    const ceiling = Math.max(QUARTER, Math.min(Math.floor(cents / 2 / QUARTER) * QUARTER, WEEKLY_CAP));
-    const floor = Math.min(WEEKLY_MIN, ceiling);
-    return Math.min(Math.max(snapped, floor), ceiling);
+  const seedFor = (target, left) => {
+    const snapped = Math.round(left / 10 / QUARTER) * QUARTER; // roughly ten weeks to finish
+    const ceiling = ceilingFor(target);
+    return Math.min(Math.max(snapped, Math.min(WEEKLY_MIN, ceiling)), ceiling);
   };
 
   const [perWeek, setPerWeek] = useState(() => {
@@ -63,7 +66,7 @@ export default function GoalFormModal({ open, onClose, goal, cooldownLabel, onSa
       const implied = (goal.target_cents - (goal.saved_cents || 0)) / existingWeeks;
       return Math.max(Math.round(implied / QUARTER) * QUARTER, QUARTER);
     }
-    return seedFor(goal?.target_cents || 0);
+    return seedFor(goal?.target_cents || 0, goal?.target_cents || 0);
   });
 
   // On a new goal the price is typed AFTER this mounts, so a seed computed once
@@ -72,11 +75,14 @@ export default function GoalFormModal({ open, onClose, goal, cooldownLabel, onSa
   // the kid drags it: past that point the number is theirs, not ours.
   const sliderTouched = useRef(false);
   useEffect(() => {
-    if (sliderTouched.current) return;
-    if (remaining <= 0) return;
-    setPerWeek(seedFor(remaining));
+    // Only ever auto-seed a NEW goal. An existing one already has a pace implied
+    // by its date, recovered above; re-seeding here would quietly overwrite it
+    // every time the form opened, so the slider never showed where the goal
+    // actually stood.
+    if (isEdit || sliderTouched.current || remaining <= 0) return;
+    setPerWeek(seedFor(targetCents, remaining));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining]);
+  }, [targetCents, remaining]);
 
   const clampedPerWeek = Math.min(Math.max(perWeek, minPerWeek), maxPerWeek);
   const weeks = remaining > 0 && clampedPerWeek > 0 ? Math.ceil(remaining / clampedPerWeek) : null;
@@ -89,7 +95,15 @@ export default function GoalFormModal({ open, onClose, goal, cooldownLabel, onSa
     setError('');
     setSaving(true);
     try {
-      await onSave({ name: name.trim(), target_cents: targetCents, target_date: targetDate || null });
+      await onSave({
+        name: name.trim(),
+        target_cents: targetCents,
+        target_date: targetDate || null,
+        // Kept alongside the date because it cannot be recovered from it: the
+        // week count rounds up, so dividing back out lands just under what was
+        // dragged. The card shows this figure, not a re-derived one.
+        weekly_cents: remaining > 0 ? clampedPerWeek : null,
+      });
     } catch (err) {
       setError(err.response?.data?.error || 'Could not save that goal.');
     } finally {
