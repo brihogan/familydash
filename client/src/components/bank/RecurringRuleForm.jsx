@@ -16,10 +16,11 @@ export default function RecurringRuleForm({ accounts, onSave, onCancel, loading,
   const [allocations, setAllocations] = useState({});
   const [bypass, setBypass] = useState(false);
 
-  // Sub-accounts (non-main) for this user
+  // Sub-accounts (non-main) for this user. Goals accounts are deliberately not
+  // splittable — see the note in UnifiedBankDialog.
   const subAccounts = useMemo(() => {
     const mainId = accounts[0]?.id;
-    return userAccounts.filter((a) => a.id !== mainId);
+    return userAccounts.filter((a) => a.id !== mainId && a.type !== 'goals');
   }, [accounts, userAccounts]);
 
   // Initialize default allocations (10% per sub-account)

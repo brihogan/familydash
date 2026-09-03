@@ -2,6 +2,72 @@
 
 ## Session Start: 2026-09-02 16:19 EDT (afternoon)
 
+### 2026-09-03 — Goal pacing: drag the weekly amount, not the date
+
+Replaced the "want it by" date picker with a slider for how much a week, and
+the readout tells them the consequence: "5 weeks to go — you'd have it about
+Oct 8." Picking a date asked the kid to commit to the one number they don't
+control; the weekly amount is the one they do.
+
+A date is still what gets stored, so nothing changed in the schema or in the
+goal card's own display — it is derived from the slider rather than typed.
+Editing an existing goal recovers the implied weekly figure from the date
+already on it, so the slider opens where the goal actually stands.
+
+Slider runs $10 to HALF what's left, capped at $50. Half rather than all of
+it because a goal you can finish in one week isn't really a goal — the
+two-week floor keeps the slider honest; the cap stops a $500 goal offering a
+kid $250 a week. Everything snaps to 25c.
+
+The $10 floor collides with small goals — half of a $12 goal is $6, under the
+floor — so where there is nothing left to choose the slider gives way to a
+plain sentence: "small enough that this is the whole plan — two weeks of
+$6.00." Better than a control that cannot move.
+
+One bug caught while testing: the seed ran once on mount, before the price
+existed, so a new goal opened pinned at the 25c floor — "320 weeks to go",
+which reads as broken. It now re-seeds toward roughly ten weeks as the price
+is typed and stops the moment the kid drags it; past that the number is
+theirs.
+
+Verified the round trip: slider at 1750 stores 2026-10-08, five weeks to the
+day. 75 server tests still pass (this is client-only).
+
+**Files changed:** `client/src/components/bank/GoalFormModal.jsx`,
+`client/src/hooks/useGoals.js`
+
+### 2026-09-03 — Goals is not a fixed split; the kid picks
+
+Goals accounts no longer appear under SUB-ACCOUNT SPLITS. A parent-set 10%
+off the top would land in the goals account's unassigned pool claimed by
+nothing, which is the opposite of the point. Filtered out of both split
+surfaces (UnifiedBankDialog, RecurringRuleForm) and out of
+buildDefaultAllocations; the server refuses an allocation aimed at a goals
+account rather than silently doing the wrong thing with it.
+
+In its place, the receive flow always offers the goal step: after a
+currency-work kid counts and claims a deposit, the goal list opens and they
+put in whatever they like, no amount required, looping back to the list until
+they say they're done. Gated by construction to receiving + currency work,
+since a pending deposit only exists for those — bypass creates no pending
+deposit, and plain transfers never touch this path.
+
+Found a bug doing it: the goal prompt never fired at all. The panel MOUNTS in
+response to the prompt (the page switches to the goals account first), so on
+its first render the token was already set and `goals` was still an empty
+array mid-fetch — a token-only dependency list checked once, too early, and
+never again. Now keyed off a ref and re-checked as the goals arrive.
+
+75 server tests pass. Verified the whole flow in the browser: deposit ->
+count -> Savings split -> goal list opens -> $5 into Watch -> list returns
+with Watch at $10.00 of $50.00.
+
+**Files changed:** `client/src/components/bank/UnifiedBankDialog.jsx`,
+`client/src/components/bank/RecurringRuleForm.jsx`,
+`client/src/components/bank/CurrencyWorkNotice.jsx`,
+`client/src/components/bank/GoalsPanel.jsx`, `server/src/routes/accounts.js`,
+`server/tests/goals.test.js`
+
 ### 2026-09-02 — A goals account can never go negative
 
 Made the invariant a property of the data rather than of remembering to check.

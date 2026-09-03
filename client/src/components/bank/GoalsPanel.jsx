@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faPlus, faClock, faCheck, faArrowTrendUp, faChevronRight, faPencil,
@@ -265,10 +265,19 @@ export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPi
   // The deposit flow bumps this once the money has landed in Checking: "you just
   // got paid — want to put any of it towards a goal?" Funding from Checking is
   // right because that is where the deposit actually is by now.
+  //
+  // It has to wait for the goals to arrive. This panel MOUNTS in response to the
+  // bump (the page switches to the goals account first), so on that first render
+  // the token is already set and `goals` is still an empty array mid-fetch — a
+  // token-only dependency list checks once, too early, and never fires again.
+  // Hence the ref: fire on whichever render first has both.
+  const promptedFor = useRef(0);
   useEffect(() => {
-    if (openPickerToken > 0 && goals.length > 0) setPicking({ fromAccountId: checking?.id });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openPickerToken]);
+    if (openPickerToken <= 0 || promptedFor.current === openPickerToken) return;
+    if (loading || goals.length === 0) return; // nothing to offer yet
+    promptedFor.current = openPickerToken;
+    setPicking({ fromAccountId: checking?.id });
+  }, [openPickerToken, loading, goals.length, checking?.id]);
 
   const run = async (fn) => {
     setBusy(true);

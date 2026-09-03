@@ -580,6 +580,54 @@ describe('POST /pending-transfers/:ptid/release-now', () => {
   });
 });
 
+// ── Goals are not a fixed split ──────────────────────────────────────────────
+
+describe('sub-account splits', () => {
+  it('refuses a parent-set split that targets a goals account', async () => {
+    const { parentToken, kids } = seedFamily();
+    const kid = kids[0];
+    db.prepare('UPDATE users SET require_currency_work = 1 WHERE id = ?').run(kid.id);
+    await makeGoalsAccount(parentToken, kid.id);
+    const goals = goalsAccountFor(kid.id);
+
+    const res = await request(app)
+      .post(`/api/users/${kid.id}/accounts/${checkingFor(kid.id).id}/transactions`)
+      .set('Authorization', `Bearer ${parentToken}`)
+      .send({
+        type: 'allowance',
+        amount_cents: 1000,
+        description: 'Weekly',
+        allocations: [{ account_id: goals.id, account_name: 'Goals', type: 'percent', value: 10 }],
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/fixed split/i);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM pending_deposits').get().n).toBe(0);
+  });
+
+  it('still allows a split to an ordinary sub-account', async () => {
+    const { parentToken, kids } = seedFamily();
+    const kid = kids[0];
+    db.prepare('UPDATE users SET require_currency_work = 1 WHERE id = ?').run(kid.id);
+    const savings = db.prepare(
+      `INSERT INTO accounts (user_id, name, type) VALUES (?, 'Savings', 'savings') RETURNING id`
+    ).get(kid.id);
+
+    const res = await request(app)
+      .post(`/api/users/${kid.id}/accounts/${checkingFor(kid.id).id}/transactions`)
+      .set('Authorization', `Bearer ${parentToken}`)
+      .send({
+        type: 'allowance',
+        amount_cents: 1000,
+        description: 'Weekly',
+        allocations: [{ account_id: savings.id, account_name: 'Savings', type: 'percent', value: 10 }],
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.pending).toBe(true);
+  });
+});
+
 // ── Interest ──────────────────────────────────────────────────────────────────
 
 describe('interest', () => {

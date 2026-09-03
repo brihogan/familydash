@@ -378,6 +378,23 @@ router.post('/:id/accounts/:aid/transactions', authenticate, requireOwnOrParent,
 
     // Negative balances are intentionally allowed — a withdrawal may overdraw the account.
 
+    // A goals account is never a fixed split target. Money that arrives there by
+    // percentage sits in the unassigned pool claimed by nothing, which is the
+    // opposite of the point — a goal gets funded by the kid choosing it. The UI
+    // hides goals accounts from the splits list; this refuses one that arrives
+    // anyway, rather than silently doing the wrong thing.
+    if (body.allocations?.length) {
+      const goalsSplit = db.prepare(`
+        SELECT a.name FROM accounts a
+         WHERE a.id IN (${body.allocations.map(() => '?').join(',')}) AND a.type = 'goals'
+      `).get(...body.allocations.map((a) => a.account_id));
+      if (goalsSplit) {
+        return res.status(400).json({
+          error: `${goalsSplit.name} can't take a fixed split — money gets into a goal by picking one.`,
+        });
+      }
+    }
+
     // If this is a credit to a kid with require_currency_work, create a pending deposit (unless bypassed)
     if (isCredit && targetUser && !body.bypass_currency_work) {
       const kid = db.prepare('SELECT require_currency_work, role FROM users WHERE id = ?').get(userId);

@@ -113,6 +113,7 @@ export default function CurrencyWorkNotice({ subAccounts, allocations, onAllocat
 export function buildDefaultAllocations(subAccounts) {
   const allocs = {};
   for (const a of subAccounts) {
+    if (a.type === 'goals') continue; // never a fixed split — the kid picks a goal
     allocs[a.id] = { enabled: true, type: 'percent', value: 10 };
   }
   return allocs;

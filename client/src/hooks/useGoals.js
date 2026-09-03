@@ -80,6 +80,24 @@ export function formatCountdown(sqlDatetime) {
   return `${Math.max(1, Math.floor(ms / 1000))}s`;
 }
 
+/** YYYY-MM-DD (local) for a date N weeks from today. */
+export function isoWeeksFromNow(weeks) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + Math.round(weeks) * 7);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "Nov 26" — or "Nov 26, 2027" once it crosses into another year. */
+export function formatGoalDate(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const opts = { month: 'short', day: 'numeric' };
+  if (y !== new Date().getFullYear()) opts.year = 'numeric';
+  return date.toLocaleDateString(undefined, opts);
+}
+
 /** Weeks between now and a YYYY-MM-DD target, floored at zero. */
 export function weeksUntil(dateStr) {
   if (!dateStr) return null;

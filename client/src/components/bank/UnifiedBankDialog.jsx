@@ -346,9 +346,12 @@ export default function UnifiedBankDialog({
   const [allocations, setAllocations] = useState({});
   const [bypassCurrencyWork, setBypassCurrencyWork] = useState(false);
 
-  // Sub-accounts for the current source account (non-main accounts owned by this user)
+  // Sub-accounts eligible for a parent-set split. A goals account is excluded on
+  // purpose: a fixed 10%-off-the-top would land in its unassigned pool, claimed
+  // by nothing. Money reaches a goal by the kid choosing one and counting into
+  // it, which the receive flow always offers — see the goal step in KidBankPage.
   const subAccounts = (userAccounts || ownAccounts).filter(
-    (a) => a.user_id === parseInt(userId, 10) && a.type !== 'main'
+    (a) => a.user_id === parseInt(userId, 10) && a.type !== 'main' && a.type !== 'goals'
   );
 
   // Reset form each time the dialog opens
