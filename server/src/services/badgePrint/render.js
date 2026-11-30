@@ -427,39 +427,54 @@ export function renderHandbook(opts = {}, data = {}) {
       + `<circle cx='72' cy='69' r='6.5' fill='#bcb5ab' stroke='#6b645c' stroke-width='1.6'/>`
       + `<path d='M6,76 L94,76' stroke='#6b645c' stroke-width='2.6' stroke-linecap='round'/>` },
   };
-  // Notebook-doodle kid: wobbly pen line, no fill, drawn like the margin of a
-  // school exercise book. An original character — spiky fringe, one raised
-  // eyebrow — not a copy of anyone's.
-  const PEN = `fill='none' stroke='#1c1917' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'`;
+  // Notebook-doodle kid: pen line, no fill, drawn like the margin of a school
+  // exercise book. Shown from the waist up — the face is the point, and a
+  // full figure at this size is mostly legs. An original character — beanie,
+  // hoodie, side-eye — not a copy of anyone's.
+  const PEN = `fill='none' stroke='#1c1917' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'`;
+  const INK = `fill='#fff' stroke='#1c1917' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'`;
+  const THIN = `fill='none' stroke='#1c1917' stroke-width='1.5' stroke-linecap='round'`;
+  const pupil = (x, y, r) => `<circle cx='${x}' cy='${y}' r='${r}' fill='#1c1917'/>`;
   const DOODLE = {
-    head: `<path d='M27,35 C25,17 43,8 56,10 C72,12 79,27 75,41 C72,55 60,61 48,60 C35,59 28,49 27,35 Z' fill='#fff' stroke='#1c1917' stroke-width='2.3' stroke-linejoin='round'/>`
-        + `<path d='M34,18 L39,7 L44,16 L49,5 L54,15 L60,6 L63,17' ${PEN}/>`
-        + `<path d='M27,37 C22,36 22,45 28,44' ${PEN}/>`
-        + `<circle cx='44' cy='35' r='2.3' fill='#1c1917'/><circle cx='60' cy='34' r='2.3' fill='#1c1917'/>`
-        + `<path d='M39,28 L48,27' ${PEN}/><path d='M56,23 L66,27' ${PEN}/>`
-        + `<path d='M52,39 C56,40 56,44 52,44' ${PEN}/>`
-        + `<path d='M44,50 C49,53 56,52 61,48' ${PEN}/>`,
-    body: `<path d='M41,60 C39,70 37,80 37,89 L65,89 C65,80 63,70 60,60' fill='#fff' stroke='#1c1917' stroke-width='2.3' stroke-linejoin='round'/>`
-        + `<path d='M41,74 L46,70 L51,75 L56,70 L61,74' ${PEN}/>`
-        + `<path d='M45,89 L44,102' ${PEN}/><path d='M58,89 L59,102' ${PEN}/>`
-        + `<path d='M35,105 C35,99 46,99 47,105 Z' fill='#fff' stroke='#1c1917' stroke-width='2.3' stroke-linejoin='round'/>`
-        + `<path d='M56,105 C57,99 68,99 68,105 Z' fill='#fff' stroke='#1c1917' stroke-width='2.3' stroke-linejoin='round'/>`,
+    head: `<path d='M31,50 C30,32 44,20 61,21 C78,22 91,34 90,50 C89,66 76,77 60,77 C43,77 32,66 31,50 Z' ${INK}/>`
+        // beanie: crown, knit lines, turned-up band, bobble
+        + `<path d='M31,41 C30,21 46,10 61,11 C77,12 91,23 89,42 C72,36 48,36 31,41 Z' ${INK}/>`
+        + `<path d='M40,26 L46,36 M49,16 L55,35 M59,12 L64,35 M69,14 L73,36 M79,20 L81,38' ${THIN}/>`
+        + `<path d='M30,41 C48,35 73,35 90,42 L90,49 C72,43 48,43 30,48 Z' ${INK}/>`
+        + `<path d='M57,5 C55,9 57,11 60,11 C63,11 65,9 63,5 C61,3 59,3 57,5 Z' ${INK}/>`
+        + `<path d='M32,50 L29,56 M36,49 L34,55 M88,51 L91,57' ${PEN}/>`
+        // eyes look sideways, towards whatever he is talking about
+        + `<circle cx='52' cy='57' r='5.6' ${INK}/><circle cx='70' cy='56' r='5.6' ${INK}/>`
+        + pupil(54, 57, 2.1) + pupil(72, 56, 2.1)
+        + `<path d='M46,50 L57,50 M65,49 C68,46 72,46 75,48' ${PEN}/>`
+        + `<path d='M61,62 C66,63 66,67 61,67' ${PEN}/>`
+        + `<path d='M52,69 C58,73 66,72 70,67 M70,67 L72,64' ${PEN}/>`,
+    body: `<path d='M44,82 C38,94 36,108 36,124 L84,124 C84,108 82,94 76,82 Z' ${INK}/>`
+        + `<path d='M45,85 C50,94 70,94 75,85' ${PEN}/>`
+        + `<path d='M56,91 L55,102 M64,91 L65,102' ${THIN}/>` + pupil(55, 103.5, 1.5) + pupil(65, 103.5, 1.5)
+        + `<path d='M48,124 L50,112 L70,112 L72,124' ${PEN}/>`,
+    // an arm resting in the hoodie pocket
+    restL: `<path d='M41,94 C35,104 39,113 50,116' ${PEN}/>`,
+    restR: `<path d='M79,94 C85,104 81,113 70,116' ${PEN}/>`,
   };
-  const hand = (x, y) => `<circle cx='${x}' cy='${y}' r='3.2' fill='#fff' stroke='#1c1917' stroke-width='2.1'/>`;
+  const hand = (x, y) => `<circle cx='${x}' cy='${y}' r='3.8' ${INK}/>`;
+  const DOODLE_VB = '0 0 120 124';
   const DOODLE_POSE = {
-    point: DOODLE.body + `<path d='M40,66 C34,72 32,78 33,84' ${PEN}/>` + hand(33, 86)
-      + `<path d='M62,66 C73,63 79,55 82,46' ${PEN}/>` + hand(83, 43) + DOODLE.head,
-    wave: DOODLE.body + `<path d='M40,66 C34,72 32,78 33,84' ${PEN}/>` + hand(33, 86)
-      + `<path d='M62,66 C76,62 82,50 84,38' ${PEN}/>` + hand(85, 35)
-      + `<path d='M91,30 L95,27 M90,38 L96,38' ${PEN}/>` + DOODLE.head,
-    shrug: DOODLE.body + `<path d='M40,65 C30,66 22,62 17,56' ${PEN}/>` + hand(15, 54)
-      + `<path d='M62,65 C72,66 80,62 85,56' ${PEN}/>` + hand(87, 54) + DOODLE.head,
-    hold: DOODLE.body
-      + `<path d='M29,68 L71,66 L72,84 L30,85 Z' fill='#fff' stroke='#1c1917' stroke-width='2.3' stroke-linejoin='round'/>`
-      + `<path d='M36,74 L64,73 M36,79 L58,78' fill='none' stroke='#1c1917' stroke-width='1.4' stroke-linecap='round'/>`
-      + hand(29, 77) + hand(72, 75) + DOODLE.head,
-    peek: { vb: '0 0 100 74', svg: DOODLE.head + hand(26, 64) + hand(76, 64)
-      + `<path d='M5,68 L95,67' ${PEN}/>` },
+    point: { vb: DOODLE_VB, svg: DOODLE.body + DOODLE.restL
+      + `<path d='M79,93 C90,94 99,87 104,76' ${PEN}/>` + hand(105, 73)
+      + `<path d='M107,70 L112,63' ${PEN}/>` + DOODLE.head },
+    wave: { vb: DOODLE_VB, svg: DOODLE.body + DOODLE.restL
+      + `<path d='M79,93 C92,91 100,79 103,65' ${PEN}/>` + hand(104, 61)
+      + `<path d='M111,54 L115,51 M112,62 L117,62' ${PEN}/>` + DOODLE.head },
+    shrug: { vb: DOODLE_VB, svg: DOODLE.body
+      + `<path d='M41,93 C31,96 23,92 17,84' ${PEN}/>` + hand(15, 81)
+      + `<path d='M79,93 C89,96 97,92 103,84' ${PEN}/>` + hand(105, 81) + DOODLE.head },
+    hold: { vb: DOODLE_VB, svg: DOODLE.body
+      + `<path d='M33,92 L87,90 L88,117 L34,118 Z' ${INK}/>`
+      + `<path d='M42,100 L79,99 M42,107 L70,106' ${THIN}/>`
+      + hand(33, 105) + hand(88, 103) + DOODLE.head },
+    peek: { vb: '0 0 120 94', svg: DOODLE.head + hand(34, 84) + hand(86, 84)
+      + `<path d='M6,89 L114,88' ${PEN}/>` },
   };
   const GUIDE_ART = { kitten: () => KITTEN_POSE, doodle: () => DOODLE_POSE };
 
@@ -1126,7 +1141,7 @@ export function renderHandbook(opts = {}, data = {}) {
     font-family: "Bradley Hand", "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive;
     font-size: 10pt; line-height: 1.36; font-weight: 700; color: #1c1917;
   }
-  .g-doodle .guide { width: 25mm; }
+  .g-doodle .guide { width: 28mm; }
 
   ${STYLE_CSS[STYLE] || ''}
 

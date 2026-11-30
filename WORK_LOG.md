@@ -2,6 +2,19 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — The doodle helper is now the beanie kid, waist up
+
+Brian picked mock-up B. `render.js` draws him in a beanie and hoodie from the
+waist up in all five poses (point, wave, shrug, hold, peek), a little wider on
+the page. Reports made before this keep the old drawing.
+
+### 2026-11-30 — Mock-ups for a waist-up doodle kid
+
+Four waist-up variants of Daniel's notebook-doodle helper (cowlick, beanie, mop
+and glasses, close-up) shown in chat for him to pick from. Mock-ups only — the
+print renderer is unchanged.
+Then a fifth: the beanie kid without the hat, with long side-swept hair.
+
 ### 2026-11-30 — Two-sided option for two-up sheets
 
 "Two-sided" tick beside Paper when Letter two-up is chosen. The report page
