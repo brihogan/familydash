@@ -183,13 +183,22 @@ router.patch('/:id/goals/:gid', authenticate, requireOwnOrParent, (req, res, nex
 
 // ── POST /api/users/:id/goals/:gid/fund ───────────────────────────────────────
 //
-// Put money into a goal. With no from_account_id the money comes from the
-// goals account's own unassigned pool (nothing moves between accounts, the goal
-// just claims it); with one, it is a real transfer in and then claimed.
+// Put money into a goal. Three sources: the goals account's own unassigned pool
+// (default — nothing moves between accounts, the goal just claims it), another
+// ACCOUNT via from_account_id (a real transfer in, then claimed), or another
+// GOAL via from_goal_id.
+//
+// Goal to goal is deliberately instant and writes no ledger entry: the money
+// never leaves the goals account, so the balance does not change and only two
+// saved_cents values swap. The cooling-off period is there to slow impulse
+// SPENDING, and changing your mind about what you are saving for is still
+// saving — the wait still applies on the way out to Checking, which is the only
+// route to actually spending it.
 
 const FundSchema = z.object({
   amount_cents: z.number().int().positive(),
   from_account_id: z.number().int().optional(),
+  from_goal_id: z.number().int().optional(),
 });
 
 router.post('/:id/goals/:gid/fund', authenticate, requireOwnOrParent, (req, res, next) => {
@@ -202,7 +211,16 @@ router.post('/:id/goals/:gid/fund', authenticate, requireOwnOrParent, (req, res,
 
     const fromExternal = body.from_account_id && body.from_account_id !== account.id;
 
-    if (fromExternal) {
+    let fromGoal = null;
+    if (body.from_goal_id) {
+      if (body.from_goal_id === goal.id) {
+        return res.status(400).json({ error: 'That is the same goal.' });
+      }
+      fromGoal = goalOr404(body.from_goal_id, account.id);
+      if (fromGoal.saved_cents < body.amount_cents) {
+        return res.status(400).json({ error: `Only ${money(fromGoal.saved_cents)} is in ${fromGoal.name}.` });
+      }
+    } else if (fromExternal) {
       const source = db.prepare(`
         SELECT a.* FROM accounts a JOIN users u ON u.id = a.user_id
          WHERE a.id = ? AND u.family_id = ? AND a.is_active = 1
@@ -219,6 +237,17 @@ router.post('/:id/goals/:gid/fund', authenticate, requireOwnOrParent, (req, res,
     }
 
     const fundTx = db.transaction(() => {
+      if (fromGoal) {
+        db.prepare('UPDATE goals SET saved_cents = saved_cents - ? WHERE id = ?')
+          .run(body.amount_cents, fromGoal.id);
+        // Dropping back below its target un-reaches it, so a later re-reach gets
+        // stamped afresh rather than keeping the old date.
+        db.prepare(`
+          UPDATE goals SET reached_at = NULL
+           WHERE id = ? AND saved_cents < target_cents
+        `).run(fromGoal.id);
+      }
+
       if (fromExternal) {
         db.prepare('UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ?')
           .run(body.amount_cents, body.from_account_id);
@@ -247,10 +276,12 @@ router.post('/:id/goals/:gid/fund', authenticate, requireOwnOrParent, (req, res,
         familyId: req.user.familyId,
         subjectUserId: userId,
         actorUserId: req.user.userId,
-        eventType: 'goal_funded',
-        description: after.saved_cents >= after.target_cents
-          ? `Reached their ${goal.name} goal!`
-          : `Put ${money(body.amount_cents)} towards ${goal.name}`,
+        eventType: fromGoal ? 'goal_moved' : 'goal_funded',
+        description: fromGoal
+          ? `Moved ${money(body.amount_cents)} from ${fromGoal.name} to ${goal.name}`
+          : after.saved_cents >= after.target_cents
+            ? `Reached their ${goal.name} goal!`
+            : `Put ${money(body.amount_cents)} towards ${goal.name}`,
         referenceId: goal.id,
         referenceType: 'goal',
         amountCents: body.amount_cents,

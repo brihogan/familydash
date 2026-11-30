@@ -242,6 +242,63 @@ function PickGoalDialog({ open, onClose, goals, pendingByGoal, availableCents, o
   );
 }
 
+/**
+ * Taking money out of a goal has two very different destinations, so it asks
+ * before counting rather than after: the wait only applies on the way to
+ * Checking, and the popover's own labels have to say which one is happening.
+ */
+function MoveDestinationDialog({ open, onClose, goal, otherGoals, checkingName, cooldown, onPick }) {
+  if (!goal) return null;
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Take money out of ${goal.name}`}
+      subtitle={`${formatCents(goal.saved_cents)} in there — where should it go?`}
+    >
+      <div className="flex flex-col gap-2.5">
+        {otherGoals.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            onClick={() => onPick(g)}
+            className="flex items-center gap-3 border border-gray-200 dark:border-gray-700 rounded-xl p-3.5 text-left hover:border-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/25 transition-colors"
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{g.name}</p>
+              <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">
+                Straight away &mdash; it&rsquo;s still saved
+              </p>
+            </div>
+            <FontAwesomeIcon icon={faChevronRight} className="text-gray-400 dark:text-gray-500 shrink-0" />
+          </button>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => onPick(null)}
+          className="flex items-center gap-3 border border-gray-200 dark:border-gray-700 rounded-xl p-3.5 text-left hover:border-brand-400 hover:bg-brand-50 dark:hover:bg-brand-900/25 transition-colors"
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300 truncate">{checkingName}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              {cooldown ? `Money to spend — waits ${cooldown} first` : 'Money to spend'}
+            </p>
+          </div>
+          <FontAwesomeIcon icon={faChevronRight} className="text-gray-400 dark:text-gray-500 shrink-0" />
+        </button>
+      </div>
+
+      <button
+        type="button" onClick={onClose}
+        className="mt-4 w-full h-11 rounded-lg border border-gray-300 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+      >
+        Never mind
+      </button>
+    </Modal>
+  );
+}
+
 // ── The panel ─────────────────────────────────────────────────────────────────
 
 export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPickerToken = 0 }) {
@@ -251,7 +308,8 @@ export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPi
   const [formGoal, setFormGoal] = useState(null); // 'new' | goal object
   const [picking, setPicking] = useState(null);   // { fromAccountId } | null
   const [filling, setFilling] = useState(null);   // { goal, source, fromAccountId, viaPicker }
-  const [removing, setRemoving] = useState(null); // goal we are taking money out of
+  const [removing, setRemoving] = useState(null); // { goal, dest } — dest null = Checking
+  const [movingFrom, setMovingFrom] = useState(null); // goal whose destination is being picked
   const [busy, setBusy] = useState(false);
   const { user } = useAuth();
   const isParent = user?.role === 'parent';
@@ -409,7 +467,12 @@ export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPi
               busy={busy}
               isParent={isParent}
               onAdd={(g) => openFill(g, checking?.id)}
-              onRemove={(g) => setRemoving(g)}
+              onRemove={(g) => {
+                // Only worth asking when there is somewhere else to put it.
+                const others = goals.filter((x) => x.id !== g.id && !pendingByGoal[x.id]);
+                if (others.length) setMovingFrom(g);
+                else setRemoving({ goal: g, dest: null });
+              }}
               onEdit={(g) => setFormGoal(g)}
               onRelease={(g) => run(() => accountsApi.releaseGoal(userId, g.id))}
               onCancelPending={(pt) => run(() => accountsApi.cancelPendingTransfer(userId, pt.id))}
@@ -466,18 +529,41 @@ export default function GoalsPanel({ userId, accounts, onAccountsChanged, openPi
         }}
       />
 
+      <MoveDestinationDialog
+        open={!!movingFrom}
+        goal={movingFrom}
+        otherGoals={movingFrom ? goals.filter((g) => g.id !== movingFrom.id && !pendingByGoal[g.id]) : []}
+        checkingName={checking?.name || 'Checking'}
+        cooldown={cdLabel}
+        onClose={() => setMovingFrom(null)}
+        onPick={(dest) => {
+          const goal = movingFrom;
+          setMovingFrom(null);
+          setRemoving({ goal, dest });
+        }}
+      />
+
       {removing && (
         <MoneyPopover
           open
-          account={{ id: account.id, name: removing.name, balance_cents: removing.saved_cents }}
-          exchangeLabel={cdLabel ? `Out of ${removing.name} — waits ${cdLabel}` : `Out of ${removing.name}`}
-          setAmountLabel={cdLabel ? 'Start the wait' : 'Take it out'}
+          account={{ id: account.id, name: removing.goal.name, balance_cents: removing.goal.saved_cents }}
+          goal={removing.dest || undefined}
+          exchangeLabel={
+            removing.dest
+              ? `Into ${removing.dest.name}`
+              : cdLabel ? `Out of ${removing.goal.name} — waits ${cdLabel}` : `Out of ${removing.goal.name}`
+          }
+          setAmountLabel={removing.dest ? 'Move it' : cdLabel ? 'Start the wait' : 'Take it out'}
           onClose={() => setRemoving(null)}
           onSetAmount={async (cents) => {
-            const goal = removing;
+            const { goal, dest } = removing;
             setRemoving(null);
             if (cents <= 0) return;
-            await run(() => accountsApi.withdrawFromGoal(userId, goal.id, { amount_cents: cents }));
+            await run(() => (dest
+              // Goal to goal never leaves the account, so it goes through fund
+              // with a source goal rather than the withdraw-and-wait path.
+              ? accountsApi.fundGoal(userId, dest.id, { amount_cents: cents, from_goal_id: goal.id })
+              : accountsApi.withdrawFromGoal(userId, goal.id, { amount_cents: cents })));
           }}
         />
       )}

@@ -164,6 +164,94 @@ describe('goals', () => {
   });
 });
 
+// ── Moving between goals ─────────────────────────────────────────────────────
+
+describe('goal to goal', () => {
+  async function twoGoals(cooldown = 172800) {
+    const { parentToken, kids } = seedFamily();
+    const kid = kids[0];
+    await makeGoalsAccount(parentToken, kid.id, { cooldown_seconds: cooldown });
+    fundChecking(kid.id, 5000);
+    const helmet = (await makeGoal(kid.token, kid.id, { name: 'Bike helmet', target_cents: 2500 })).body;
+    const game = (await makeGoal(kid.token, kid.id, { name: 'Switch game', target_cents: 7900 })).body;
+    await request(app)
+      .post(`/api/users/${kid.id}/goals/${helmet.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 2000, from_account_id: checkingFor(kid.id).id });
+    return { kid, helmet, game };
+  }
+
+  it('moves money between goals instantly, with no cooling-off period', async () => {
+    const { kid, helmet, game } = await twoGoals();
+
+    const res = await request(app)
+      .post(`/api/users/${kid.id}/goals/${game.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 1200, from_goal_id: helmet.id });
+
+    expect(res.status).toBe(200);
+    expect(res.body.saved_cents).toBe(1200);
+    expect(db.prepare('SELECT saved_cents FROM goals WHERE id = ?').get(helmet.id).saved_cents).toBe(800);
+    // Still saving — nothing is waiting, and nothing left the account.
+    expect(db.prepare('SELECT COUNT(*) AS n FROM pending_transfers').get().n).toBe(0);
+    expect(balance(goalsAccountFor(kid.id).id)).toBe(2000);
+  });
+
+  it('writes no ledger entry — the money never crossed an account', async () => {
+    const { kid, helmet, game } = await twoGoals();
+    const before = db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n;
+
+    await request(app)
+      .post(`/api/users/${kid.id}/goals/${game.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 1200, from_goal_id: helmet.id });
+
+    expect(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n).toBe(before);
+  });
+
+  it('refuses to move more than the source goal holds', async () => {
+    const { kid, helmet, game } = await twoGoals();
+
+    const res = await request(app)
+      .post(`/api/users/${kid.id}/goals/${game.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 5000, from_goal_id: helmet.id });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Only \$20\.00 is in Bike helmet/);
+  });
+
+  it('refuses a goal moving into itself', async () => {
+    const { kid, helmet } = await twoGoals();
+
+    const res = await request(app)
+      .post(`/api/users/${kid.id}/goals/${helmet.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 500, from_goal_id: helmet.id });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/same goal/i);
+  });
+
+  it('un-reaches a goal that drops below its target on the way out', async () => {
+    const { kid, helmet, game } = await twoGoals();
+    // Fill the helmet past its target so it is reached...
+    await request(app)
+      .post(`/api/users/${kid.id}/goals/${helmet.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 500, from_account_id: checkingFor(kid.id).id });
+    expect(db.prepare('SELECT reached_at FROM goals WHERE id = ?').get(helmet.id).reached_at).toBeTruthy();
+
+    // ...then take some of it back out into the other goal.
+    await request(app)
+      .post(`/api/users/${kid.id}/goals/${game.id}/fund`)
+      .set('Authorization', `Bearer ${kid.token}`)
+      .send({ amount_cents: 1000, from_goal_id: helmet.id });
+
+    expect(db.prepare('SELECT reached_at FROM goals WHERE id = ?').get(helmet.id).reached_at).toBeNull();
+  });
+});
+
 // ── Reaching a goal releases immediately ──────────────────────────────────────
 
 describe('POST /goals/:gid/release', () => {
