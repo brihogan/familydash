@@ -46,6 +46,14 @@ export function renderHandbook(opts = {}, data = {}) {
   // paper that goes through the printer.
   const TWO_UP = PAPER === 'letter-2up';
   const PRINT  = TWO_UP ? { w: SHEET.w * 2, h: SHEET.h } : SHEET;
+  // Margins of the flowing sheets. With room for a hole punch, the binding edge
+  // (the left of each page) is wide enough to clear a three-ring hole, which
+  // reaches about 17mm in from the paper's edge. Two-sided sheets alternate the
+  // edge instead — see client/src/utils/paginateSheets.js, which reads them from the page.
+  const MARGIN_Y = 13, MARGIN_X = 12;
+  const BIND = flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
+  const FLOW_MARGIN = BIND === MARGIN_X
+    ? `${MARGIN_Y}mm ${MARGIN_X}mm` : `${MARGIN_Y}mm ${MARGIN_X}mm ${MARGIN_Y}mm ${BIND}mm`;
   const PER_PAGE  = Number(arg('per-page', 4));
   const LIMIT     = arg('limit') ? Number(arg('limit')) : 0;
   const SECTIONS  = flag('sections');
@@ -506,7 +514,22 @@ export function renderHandbook(opts = {}, data = {}) {
       + `</div>`;
   }
 
-  function teachBody(e, hue) {
+  // Which step a learning section belongs to: the step as the checklist words
+  // it, quoted under the section title. Long requirement text is cut short —
+  // the whole of it is on the sheet.
+  const TASK_QUOTE_MAX = 220;
+  function taskQuote(r) {
+    if (!r) return '';
+    const short = String(r.short_text || '').trim();
+    let text = String(r.text || '').replace(/\s+/g, ' ').trim();
+    if (text === short) text = '';
+    if (text.length > TASK_QUOTE_MAX) text = text.slice(0, TASK_QUOTE_MAX).replace(/\s+\S*$/, '') + '…';
+    if (!short && !text) return '';
+    return `<blockquote class="teach-task">${short ? `<b>${esc(short)}</b>` : ''}`
+      + `${text ? `<span>${esc(text)}</span>` : ''}</blockquote>`;
+  }
+
+  function teachBody(e, hue, row) {
     const asides = e.asides || [];
     const paras  = e.body || [];
     const at = (i) => asides.filter((a) => (a.after ?? -1) === i).map(aside).join('');
@@ -525,7 +548,7 @@ export function renderHandbook(opts = {}, data = {}) {
       : '';
     return `<article class="teach" style="--ink:${hue.ink};--wash:${hue.wash}">`
       + `<p class="teach-eyebrow">${esc(e.eyebrow || 'Learn about it')}</p>`
-      + `<h3 class="teach-h">${esc(fillName(e.title))}</h3>`
+      + `<h3 class="teach-h">${esc(fillName(e.title))}</h3>` + taskQuote(row)
       + body + figs + lists + sk + tail + stamp + `</article>`;
   }
 
@@ -534,17 +557,20 @@ export function renderHandbook(opts = {}, data = {}) {
     return (VOICE && teach.get(`${k}@${VOICE}`)) || teach.get(k);
   };
   const lookupTeach = data.teachLookup || fromFileCache;
-  function teachPages(b, lvl, must, pool, hue) {
+  function teachPages(b, lvl, must, pool, hue, src, cat) {
     if (!data.teachLookup && !teach.size) return '';
     const found = [
-      ...must.map((r, i) => lookupTeach(b, r, 'req', i)),
-      ...pool.map((r, i) => lookupTeach(b, r, 'opt', i)),
-    ].filter((e) => e && e.kind !== 'none');
+      ...must.map((r, i) => ({ e: lookupTeach(b, r, 'req', i), r })),
+      ...pool.map((r, i) => ({ e: lookupTeach(b, r, 'opt', i), r })),
+    ].filter(({ e }) => e && e.kind !== 'none');
     if (!found.length) return '';
-    return `<article class="teach-div">`
-      + `<p class="teach-kicker">${esc(b.name)} · ${esc(lvl.label)}</p>`
-      + `<h3>Learning pages</h3><p class="teach-lede">${esc(TEACH_LEDE)}</p></article>`
-      + found.map((e) => teachBody(e, hue)).join('');
+    const art = src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`;
+    return `<article class="teach-div" style="--ink:${hue.ink};--ring:${ringOf(lvl)}">`
+      + `<div class="teach-top"><div><p class="teach-kicker">${esc(cat || b.name)} · ${esc(lvl.label)}</p>`
+      + `<h3>${esc(b.name)}</h3>`
+      + `<p class="teach-sub">Learning pages${FOR ? ' · ' + esc(FOR) : ''}</p></div>${art}</div>`
+      + `<p class="teach-lede">${esc(TEACH_LEDE)}</p></article>`
+      + found.map(({ e, r }) => teachBody(e, hue, r)).join('');
   }
 
   // ── awards ──────────────────────────────────────────────────────────────────
@@ -717,7 +743,7 @@ export function renderHandbook(opts = {}, data = {}) {
             reqList(pool)
           : '') +
       `</article>` +
-      teachPages(b, lvl, must, pool, hue);
+      teachPages(b, lvl, must, pool, hue, src, cat);
     });
 
     // Worksheets flow: a badge block keeps itself whole and starts a fresh page,
@@ -726,7 +752,9 @@ export function renderHandbook(opts = {}, data = {}) {
     // art, the eyebrow (area · level · who) and the name. A badge that is short
     // of optionals says so in its own header.
     pages.push(
-      `<section class="page recto flow${TWO_UP ? ' twoup' : ''}"><div class="body">${blocks.join('')}</div></section>`
+      `<section class="page recto flow${TWO_UP ? ' twoup' : ''}" data-page-w="${SHEET.w}" data-page-h="${SHEET.h}"`
+      + ` data-margin-x="${MARGIN_X}" data-margin-y="${MARGIN_Y}" data-bind="${BIND}"${TWO_UP ? ' data-two-up="1"' : ''}>`
+      + `<div class="body">${blocks.join('')}</div></section>`
     );
   }
 
@@ -791,7 +819,7 @@ export function renderHandbook(opts = {}, data = {}) {
   };
 
   const css = `
-  @page { size: ${PRINT.w}mm ${PRINT.h}mm; margin: ${MODE === 'worksheet' ? '13mm 12mm' : '0'}; }
+  @page { size: ${PRINT.w}mm ${PRINT.h}mm; margin: ${MODE === 'worksheet' ? FLOW_MARGIN : '0'}; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #fff; }
   /* ticks, rings and ruled answers are part of the page, not decoration */
@@ -958,7 +986,7 @@ export function renderHandbook(opts = {}, data = {}) {
   .index .dots { flex: 1; border-bottom: 0.2mm dotted #d6d3d1; }
 
   /* ── worksheet ── */
-  .page.flow { width: ${(SHEET.w - 24).toFixed(1)}mm; height: auto; min-height: 0; display: block; padding: 0; }
+  .page.flow { width: ${(SHEET.w - MARGIN_X - BIND).toFixed(1)}mm; height: auto; min-height: 0; display: block; padding: 0; }
   .notice {
     margin: 2mm 0 0; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt;
     color: #92400e; background: #fdf6ec; border-radius: 1mm; padding: 1.4mm 2mm;
@@ -1072,9 +1100,19 @@ export function renderHandbook(opts = {}, data = {}) {
   .teach-div { break-before: page; page-break-before: always; margin-bottom: 7mm; }
   .teach-kicker {
     font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7pt; font-weight: 700;
-    letter-spacing: .12em; text-transform: uppercase; color: #a8a29e; margin: 0 0 2.5mm;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--ink, #a8a29e); margin: 0 0 2mm;
   }
-  .teach-div h3 { margin: 0 0 3.5mm; font-size: 20pt; font-weight: 600; }
+  .teach-div h3 { margin: 0 0 1.6mm; font-size: 20pt; font-weight: 600; line-height: 1.12; }
+  .teach-sub {
+    font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9.4pt; font-weight: 600;
+    color: #78716c; margin: 0 0 3.8mm;
+  }
+  /* the badge again, small, so a loose learning page says what it belongs to */
+  .teach-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4mm; }
+  .teach-div .art {
+    width: 17mm; height: 17mm; margin: 0; float: none; flex: none; box-sizing: border-box;
+    border: 1.2mm solid var(--ring, #d6d3d1); padding: 0.8mm; background: #fff;
+  }
   .teach-lede { font-size: 9.6pt; line-height: 1.5; color: #57534e; margin: 0; }
   .teach { margin-bottom: 6.5mm; }
   .teach-eyebrow {
@@ -1084,6 +1122,13 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .teach-h { margin: 0 0 3mm; font-size: 13.5pt; font-weight: 600; line-height: 1.15; break-after: avoid; }
   .teach p { margin: 0 0 2.8mm; font-size: 9pt; line-height: 1.5; }
+  .teach-task {
+    margin: 0 0 3.4mm; padding: .5mm 0 .5mm 3mm; border-left: 0.7mm solid var(--ink);
+    font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.8pt; line-height: 1.4; color: #57534e;
+    break-after: avoid; break-inside: avoid;
+  }
+  .teach-task b { display: block; font-weight: 700; color: #292524; }
+  .teach-task span { display: block; font-style: italic; }
   .fig {
     margin: 3mm 0 4mm; padding: 3.5mm; background: var(--wash); border-radius: 1.5mm;
     break-inside: avoid;
@@ -1148,13 +1193,13 @@ export function renderHandbook(opts = {}, data = {}) {
   /* ── two-up on Letter ──
      Sheets flow, so the paper is two columns the width of a half-Letter page:
      down the left half, then the right, then the next sheet of paper. The gap
-     is the two inner margins; the cut is down its middle, and nothing is
+     is the left page's outer margin plus the right page's binding margin; the cut is down its middle, and nothing is
      printed there to mark it.
      Whatever started a new page now starts a new half. On screen it stays one
      column — a preview of the pages, not of the paper. */
   @media print {
     .page.flow.twoup {
-      width: auto; overflow: visible; columns: 2; column-gap: 24mm; column-fill: auto;
+      width: auto; overflow: visible; columns: 2; column-gap: ${MARGIN_X + BIND}mm; column-fill: auto;
     }
     /* no page-break-before here: it is an alias of break-before and would undo it */
     .twoup .sheet, .twoup .teach-div { break-before: column; }
@@ -1175,7 +1220,7 @@ export function renderHandbook(opts = {}, data = {}) {
     body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
     .page { box-shadow: 0 2mm 6mm rgba(0,0,0,.18); }
     /* flowing sheets get their margin from @page on paper; show the same on screen */
-    .page.flow { box-sizing: content-box; padding: 13mm 12mm; }
+    .page.flow { box-sizing: content-box; padding: ${FLOW_MARGIN}; }
   }
   `;
 

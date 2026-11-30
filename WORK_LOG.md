@@ -2,6 +2,23 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — Page numbers, badge on the Learning pages header, task quotes
+
+Badge sheets are now cut into real pages on the report page for every paper
+(`paginateSheets.js`, was `imposeTwoUp.js`), so each page carries "Page X of Y"
+bottom-right, counted within its badge. The Learning pages header shows the
+badge small with its level ring, and each learning section quotes its step
+under the title.
+Header then reworked: the badge name is the title, Area · Level the eyebrow,
+and "Learning pages · <name>" the subtitle.
+
+### 2026-11-30 — Room for a hole punch, and new print defaults
+
+"Room for hole punch" tick on the Print page (on by default): badge sheets get a
+20 mm binding margin instead of 12 mm — the left of every page, or alternating
+left/right on two-sided two-up sheets. Paper now defaults to Letter two-up,
+two-sided. The catalogue's own 15 mm binding margin is unchanged.
+
 ### 2026-11-30 — The doodle helper is now the beanie kid, waist up
 
 Brian picked mock-up B. `render.js` draws him in a beanie and hoodie from the

@@ -204,6 +204,10 @@ describe('learning pages', () => {
     expect([row.progress_done, row.progress_total]).toEqual([3, 3]);
     expect(calls).toHaveLength(3);
     expect(row.html).toContain('Learning pages');
+    // headed by the badge's name, with "Learning pages" and whose they are beneath, and the badge again beside it
+    expect(row.html).toContain(`<h3>${badge.name}</h3><p class="teach-sub">Learning pages · ${kid.name}</p></div><`);
+    expect(row.html).toMatch(/<\/p><\/div><(img|div) class="art/);
+    expect(row.html.match(/<blockquote class="teach-task">/g)).toHaveLength(3);        // each section quotes its step
     expect(row.html).toContain(`Hi ${kid.name}. A tree has roots`);            // {{name}} filled at print time
     expect(row.html).toContain("I'm Gus.");                                    // the guide named itself
     expect(row.html).not.toContain('<script>');                               // the model's SVG was cleaned
@@ -316,7 +320,7 @@ describe('Letter, two-up', () => {
     expect(res.status).toBe(201);
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
     expect(text).toContain('@page { size: 279.4mm 215.9mm; margin: 13mm 12mm; }');
-    expect(text).toContain('<section class="page recto flow twoup">');
+    expect(text).toContain('<section class="page recto flow twoup" data-page-w="139.7" data-page-h="215.9"');
     expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
   });
 
@@ -350,5 +354,31 @@ describe('two-sided, two-up sheets', () => {
     expect((await request(app).get(`/api/print/reports/${twoUp.body.id}`).set(as(kid.token))).body.options.duplex).toBe(true);
     const a5 = await make({ paper: 'a5', duplex: true });
     expect((await request(app).get(`/api/print/reports/${a5.body.id}`).set(as(kid.token))).body.options.duplex).toBe(false);
+  });
+});
+
+describe('room for a hole punch', () => {
+  it('widens the binding margin of badge sheets, and of each half when two-up', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const make = async (options) => {
+      const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id, options });
+      expect(res.status).toBe(201);
+      const report = (await request(app).get(`/api/print/reports/${res.body.id}`).set(as(kid.token))).body;
+      const html = (await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token))).text;
+      return { report, html };
+    };
+    const single = await make({ paper: 'half-letter', punch: true });
+    expect(single.report.options.punch).toBe(true);
+    expect(single.html).toContain('@page { size: 139.7mm 215.9mm; margin: 13mm 12mm 13mm 20mm; }');
+
+    // two-up: each half keeps 12mm on its outer edge and gets 20mm on its left
+    const twoUp = await make({ paper: 'letter-2up', punch: true });
+    expect(twoUp.html).toContain('@page { size: 279.4mm 215.9mm; margin: 13mm 12mm 13mm 20mm; }');
+    expect(twoUp.html).toContain('column-gap: 32mm;');
+
+    const plain = await make({ paper: 'letter-2up' });
+    expect(plain.report.options.punch).toBe(false);
+    expect(plain.html).toContain('column-gap: 24mm;');
   });
 });

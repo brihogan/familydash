@@ -56,8 +56,9 @@ export default function PrintPage() {
 
   // catalogue
   const [area, setArea] = useState('');
-  const [paper, setPaper] = useState('a5');
-  const [duplex, setDuplex] = useState(false);      // two-up sheets printed on both sides
+  const [paper, setPaper] = useState('letter-2up');
+  const [duplex, setDuplex] = useState(true);       // two-up sheets printed on both sides
+  const [punch, setPunch] = useState(true);         // wider binding margin on badge sheets
 
   // a person's pack
   const [personId, setPersonId] = useState(null);
@@ -121,9 +122,10 @@ export default function PrintPage() {
     paper, taskSetIds: [...chosen], lines: Number(prefs.lines),
     includeTeaching: !!prefs.includeTeaching && !!overview?.teaching.allowed,
     duplex: paper === 'letter-2up' && duplex,
+    punch,
     tone: prefs.tone, guide: prefs.guide, style: prefs.style,
     guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
-  }), [paper, duplex, chosen, prefs, overview]);
+  }), [paper, duplex, punch, chosen, prefs, overview]);
 
   // What the learning pages would need written — asked before anyone commits.
   useEffect(() => {
@@ -325,6 +327,10 @@ export default function PrintPage() {
                   Two-sided
                 </label>
               )}
+              <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="A wider margin on the binding edge, so a three-hole punch misses the tick boxes and text.">
+                <input type="checkbox" checked={punch} onChange={(e) => setPunch(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+                Room for hole punch
+              </label>
             </div>
 
             <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
@@ -404,7 +410,7 @@ export default function PrintPage() {
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.title}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         {new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.duplex ? ' · two-sided' : ''}
+                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.duplex ? ' · two-sided' : ''}{r.options?.punch ? ' · punch margin' : ''}
                       </p>
                     </div>
                     {r.status === 'ready' && (

@@ -42,8 +42,10 @@ const clean = (o) => ({
   area: String(o.area || '').trim().slice(0, 60),
   includeTeaching: !!o.includeTeaching,
   // Two-sided only means something two-up: the report page rearranges the half-pages
-  // (client/src/utils/imposeTwoUp.js); the document itself is the same either way.
+  // (client/src/utils/paginateSheets.js); the document itself is the same either way.
   duplex: !!o.duplex && o.paper === 'letter-2up',
+  // Room for a three-hole punch on the binding edge of badge sheets.
+  punch: !!o.punch,
   taskSetIds: Array.isArray(o.taskSetIds) ? o.taskSetIds.map(Number).filter(Number.isInteger) : null,
 });
 
@@ -64,7 +66,7 @@ function renderPack(db, person, o, built) {
     ? (b, row) => getCached(db, b.id, row.text, voiceFor(built.packs.get(b.id)?.level, opts.tone)) || null
     : undefined;
   return renderHandbook({
-    mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines,
+    mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines, punch: opts.punch,
     title: `${person.name}'s badges`,
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',

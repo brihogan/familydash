@@ -54,6 +54,7 @@ const optionsSchema = z.object({
   taskSetIds: z.array(z.number().int()).max(200).optional(),
   includeTeaching: z.boolean().optional(),
   duplex: z.boolean().optional(),
+  punch: z.boolean().optional(),
   style: z.enum(STYLES).optional(),
   guide: z.enum(GUIDES).optional(),
   guideName: z.string().max(30).optional(),
