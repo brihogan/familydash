@@ -73,6 +73,13 @@ export function buildPacks(db, userId, taskSetIds = null) {
     WHERE s.task_set_id = ? AND s.is_active = 1
     ORDER BY s.sort_order ASC, s.id ASC
   `);
+  // What they typed for "How did you complete this step?" — one line per time
+  // they did it, oldest first, so a repeated step shows each answer.
+  const answersOf = db.prepare(`
+    SELECT input_response FROM task_step_completions
+    WHERE task_step_id = ? AND user_id = ? AND TRIM(COALESCE(input_response, '')) <> ''
+    ORDER BY instance ASC, id ASC
+  `);
   const packs = new Map(), callouts = [], rows = [];
   for (const it of items) {
     if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }
@@ -85,6 +92,7 @@ export function buildPacks(db, userId, taskSetIds = null) {
         text: hasShort ? s.description : s.name,
         short_text: hasShort ? s.name : null,
         done: s.done_count >= Math.max(1, s.repeat_count || 1),
+        note: s.done_count ? answersOf.all(s.id, userId).map((a) => a.input_response.trim()).join('\n') : '',
         badgeId: it.badgeId, level: it.level, optional: !!s.is_optional,
       };
       (s.is_optional ? pool : must).push(row);

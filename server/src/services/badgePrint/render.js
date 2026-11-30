@@ -12,7 +12,6 @@
  *   data.imgSrc(b)    → a URL for the badge's art, or null
  *   data.packs        Map(badge id → { level, must, pool, unpicked }) to print one
  *                     person's actual enrolled steps (see PACKS below)
- *   data.callouts     lines for a "not ready to print in full" box on the first page
  *   data.teach        Map of teaching entries keyed by position (the file cache), or
  *   data.teachLookup  (badge, row, 'req'|'opt') → a teaching entry
  * and gets back { html, pages, badgeCount, unresolved }.
@@ -77,13 +76,17 @@ export function renderHandbook(opts = {}, data = {}) {
   const lib = data.lib;
 
   const LEVELS = [
-    { key: 'preschool', short: 'Pre', label: 'Preschool' },
-    { key: 'level1',    short: '1',   label: 'Level 1' },
-    { key: 'level2',    short: '2',   label: 'Level 2' },
-    { key: 'level3',    short: '3',   label: 'Level 3' },
-    { key: 'level4',    short: '4',   label: 'Level 4' },
-    { key: 'level5',    short: '5',   label: 'Level 5' },
+    { key: 'preschool', short: 'Pre', label: 'Preschool', ring: '#EF4444' },
+    { key: 'level1',    short: '1',   label: 'Level 1',   ring: '#FBBF24' },
+    { key: 'level2',    short: '2',   label: 'Level 2',   ring: '#3B82F6' },
+    { key: 'level3',    short: '3',   label: 'Level 3',   ring: '#22C55E' },
+    { key: 'level4',    short: '4',   label: 'Level 4',   ring: '#6B7280' },
+    { key: 'level5',    short: '5',   label: 'Level 5',   ring: '#111827' },
   ];
+  // The outline round a badge on a sheet is its level's colour, as in the app
+  // (client BADGE_LEVELS.borderColor). Always a whole ring: a printed page is
+  // static, so it shows the level and never the progress.
+  const ringOf = (lvl) => (MONO ? '#44403c' : (lvl && lvl.ring) || '#44403c');
 
   // Category order follows the printed book: the nine Discover areas, then awards.
   const CATEGORY_ORDER = [
@@ -337,8 +340,12 @@ export function renderHandbook(opts = {}, data = {}) {
   // rather than a block of bold or a made-up title.
   const OWN_TITLE_MAX = 140;
   function reqList(items) {
-    const rules = LINES > 0 ? `<div class="rules">${'<i></i>'.repeat(LINES)}</div>` : '';
+    const blank = LINES > 0 ? `<div class="rules">${'<i></i>'.repeat(LINES)}</div>` : '';
     const cls = LINES > 0 ? 'reqs lined' : 'reqs two';
+    // What the person typed when they ticked the step off in the app goes where
+    // the writing lines are; the lines stay ruled and never fewer than asked for.
+    const answer = (note) => `<div class="rules filled" style="min-height:calc(var(--rh) * ${LINES})">`
+      + `<p class="ans">${esc(note).replace(/\n+/g, '<br>')}</p></div>`;
     return `<ul class="${cls}">${items.map((r) => {
       const short = String(r.short_text || '').trim();
       const text = String(r.text || '').trim();
@@ -346,7 +353,8 @@ export function renderHandbook(opts = {}, data = {}) {
       if (short) body = `<p class="ishort">${esc(short)}</p><p class="itxt">${esc(text)}</p>`;
       else if (text.length <= OWN_TITLE_MAX) body = `<p class="ishort own">${esc(text)}</p>`;
       else body = `<p class="itxt solo">${esc(text)}</p>`;
-      return `<li><span class="box${r.done ? ' done' : ''}"></span><div class="item">${body}${rules}</div></li>`;
+      const note = String(r.note || '').trim();
+      return `<li><span class="box${r.done ? ' done' : ''}"></span><div class="item">${body}${note ? answer(note) : blank}</div></li>`;
     }).join('')}</ul>`;
   }
 
@@ -606,7 +614,7 @@ export function renderHandbook(opts = {}, data = {}) {
   function awardSheet(b, lvl) {
     const hue = hueOf('Awards');
     const src = imgSrc(b);
-    return `<article class="sheet award" style="--ink:${hue.ink};--wash:${hue.wash}">`
+    return `<article class="sheet award" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">`
       + `<div class="sheet-head">`
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<div><p class="eyebrow">Award · ${esc(lvl.label)}${FOR ? ' · ' + esc(FOR) : ''}</p>`
@@ -648,11 +656,11 @@ export function renderHandbook(opts = {}, data = {}) {
       const unavailable = !offered.some((l) => l.key === lvl.key);
       const owed = pack ? pack.unpicked || 0 : 0;
       const notice = owed
-        ? `<p class="notice">${owed} optional${owed === 1 ? '' : 's'} still to choose — pick ${owed === 1 ? 'it' : 'them'} in FamilyDash, then print this sheet again.</p>`
+        ? `<p class="notice">${owed} optional${owed === 1 ? '' : 's'} still to choose — pick ${owed === 1 ? 'it' : 'them'} in the app, then print this sheet again.</p>`
         : unavailable && !pack
         ? `<p class="notice">This badge doesn't run at ${esc(lvl.label)} — it's offered at ${esc(offered.map((l) => l.label.replace('Level ', '')).join(', ') || 'no levels yet')}.</p>`
         : '';
-      return `<article class="sheet" style="--ink:${hue.ink};--wash:${hue.wash}">` +
+      return `<article class="sheet" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">` +
         `<div class="sheet-head">` +
           (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`) +
           `<div>` +
@@ -677,18 +685,11 @@ export function renderHandbook(opts = {}, data = {}) {
 
     // Worksheets flow: a badge block keeps itself whole and starts a fresh page,
     // so the real page count comes out of the PDF rather than a slot count.
+    // There is no cover or running title — each sheet opens with its badge: the
+    // art, the eyebrow (area · level · who) and the name. A badge that is short
+    // of optionals says so in its own header.
     pages.push(
-      `<section class="page recto flow">` +
-        `<div class="body">` +
-          `<div class="flow-title"><p class="kicker">FamilyDash</p><h1>${esc(TITLE)}</h1>` +
-          (SUBTITLE ? `<p class="sub">${esc(SUBTITLE)}</p>` : '') +
-          ((data.callouts || []).length
-            ? `<div class="callout"><p class="callout-h">Not ready to print in full</p><ul>`
-              + data.callouts.map((c) => `<li>${esc(c)}</li>`).join('') + `</ul></div>`
-            : '') + `</div>` +
-          blocks.join('') +
-        `</div>` +
-      `</section>`
+      `<section class="page recto flow"><div class="body">${blocks.join('')}</div></section>`
     );
   }
 
@@ -700,7 +701,7 @@ export function renderHandbook(opts = {}, data = {}) {
 
     // Ellie: big, rounded, heavy outlines, plenty of air.
     comic: `
-  .page.flow, .teach, .teach p, .tlist ul, .reqs, .flow-title h1, .teach-div h3, .teach-h, .sheet .name {
+  .page.flow, .teach, .teach p, .tlist ul, .reqs, .teach-div h3, .teach-h, .sheet .name {
     font-family: "Chalkboard SE", "Comic Sans MS", ui-rounded, system-ui, sans-serif;
   }
   .teach p { font-size: 10pt; line-height: 1.56; }
@@ -718,7 +719,7 @@ export function renderHandbook(opts = {}, data = {}) {
   .guide { width: 23mm; }
   .sbox { border: 0.5mm solid var(--ink); border-radius: 3mm; }
   .reqs.lined { font-size: 9.6pt; }
-  .rules i { height: 6.4mm; border-bottom: 0.3mm solid #c9c5bf; }
+  .rules { --rh: 6.4mm; --rc: #c9c5bf; --rw: 0.3mm; }
   `,
 
     // Daniel: a textbook that somebody enjoyed making. Numbered figures, boxed lists.
@@ -756,6 +757,8 @@ export function renderHandbook(opts = {}, data = {}) {
   @page { size: ${SHEET.w}mm ${SHEET.h}mm; margin: ${MODE === 'worksheet' ? '13mm 12mm' : '0'}; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #fff; }
+  /* ticks, rings and ruled answers are part of the page, not decoration */
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body {
     font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
     color: #1c1917; -webkit-font-smoothing: antialiased;
@@ -923,13 +926,10 @@ export function renderHandbook(opts = {}, data = {}) {
     margin: 2mm 0 0; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt;
     color: #92400e; background: #fdf6ec; border-radius: 1mm; padding: 1.4mm 2mm;
   }
-  .flow-title { margin-bottom: 8mm; }
-  .flow-title h1 { margin: 0; font-size: 24pt; font-weight: 600; }
-  .flow-title .sub { margin: 2mm 0 0; font-size: 10pt; color: #57534e; }
   .sheet { break-before: page; page-break-before: always; }
   .sheet:first-of-type { break-before: auto; page-break-before: auto; }
   .sheet-head { display: flex; gap: 5mm; align-items: flex-start; margin-bottom: 5mm; }
-  .sheet .art { width: 30mm; height: 30mm; }
+  .sheet .art { width: 32mm; height: 32mm; margin: 0; float: none; flex: none; border: 2.2mm solid var(--ring, var(--ink)); background: #fff; }
   .sheet .name { font-size: 16pt; margin-bottom: 1.5mm; }
   .sheet .desc { font-size: 8.6pt; line-height: 1.4; -webkit-line-clamp: unset; display: block; }
   .req-h {
@@ -947,7 +947,17 @@ export function renderHandbook(opts = {}, data = {}) {
   .itxt { margin: 0 0 1.4mm; color: #57534e; }
   .itxt.solo { color: inherit; }
   .ishort.own { margin-bottom: 1.4mm; }
-  .rules i { display: block; height: 5.4mm; border-bottom: 0.2mm solid #ddd9d4; }
+  .rules { --rh: 5.4mm; --rc: #ddd9d4; --rw: 0.2mm; }
+  .rules i { display: block; height: var(--rh); border-bottom: var(--rw) solid var(--rc); }
+  .rules.filled {
+    background: repeating-linear-gradient(to bottom,
+      transparent 0, transparent calc(var(--rh) - var(--rw)), var(--rc) calc(var(--rh) - var(--rw)), var(--rc) var(--rh));
+  }
+  .ans {
+    margin: 0; padding: 0 1mm; line-height: var(--rh); font-size: 9.4pt; color: #1e3a5f;
+    font-family: "Bradley Hand", "Segoe Print", "Chalkboard SE", "Comic Sans MS", cursive;
+    overflow-wrap: anywhere;
+  }
   .box {
     flex: none; width: 3.1mm; height: 3.1mm; margin-top: .5mm; border: 0.3mm solid #a8a29e;
     border-radius: .6mm; background: #fff;
@@ -963,12 +973,6 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .sign .rule { flex: 1; border-bottom: 0.25mm solid #d6d3d1; }
 
-  .callout {
-    margin: 5mm 0 0; padding: 3mm 3.5mm; border: 0.3mm solid #d97706; border-radius: 1.5mm; background: #fffbeb;
-    font-family: ui-sans-serif, system-ui, sans-serif;
-  }
-  .callout-h { margin: 0 0 1.5mm; font-size: 7pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #92400e; }
-  .callout ul { margin: 0; padding-left: 4mm; font-size: 8pt; line-height: 1.45; color: #44403c; }
 
   /* ── awards ── */
   .aw-note {

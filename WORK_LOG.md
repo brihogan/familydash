@@ -2,6 +2,22 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — Sheets open with the badge; ticks and answers print
+
+Printed sheets no longer carry a cover title ("Ellie's badges", FamilyDash, the
+date): each opens with the badge art, eyebrow and name, and the art has the
+level-coloured ring from the app. A step ticked off in the app prints ticked,
+and the answer typed for "How did you complete this step?" prints on its
+writing lines. No progress count on the sheet.
+
+### 2026-11-30 — Choose missing optionals from the Print page
+
+The "N optionals to choose" chip on the Print page is now a button that opens
+the optional chooser there. The chooser was lifted out of the badge detail page
+into `components/badges/OptionalPickerModal.jsx` so both pages use the same one.
+A badge short of optionals starts unticked and ticks itself once they are all
+chosen.
+
 ### 2026-11-30 — Bold short steps; Print button on the badges page
 
 On printed sheets a step with no separate title now prints bold when it is

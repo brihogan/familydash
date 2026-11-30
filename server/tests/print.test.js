@@ -79,8 +79,7 @@ describe('instant reports', () => {
     expect(text).toContain('Be able to name the different parts of a tree.');
     expect(text).toContain('<p class="ishort">Draw a tree life cycle</p>');
     expect(text).not.toContain('Visit a tree farm.');                     // not picked, so not on the sheet
-    expect(text).toContain('Not ready to print in full');
-    expect(text).toMatch(/1 optional still to choose — pick it in FamilyDash/);
+    expect(text).toMatch(/1 optional still to choose — pick it in the app/);   // said on the badge's own sheet
   });
 
   it('prints a short step with no separate title in bold, and leaves a long one as plain text', async () => {
@@ -96,6 +95,36 @@ describe('instant reports', () => {
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
     expect(text).toContain('<p class="ishort own">Plant a tree.</p>');
     expect(text).toContain(`<p class="itxt solo">${long}</p>`);
+  });
+
+  it('opens each sheet with the badge itself: no cover title, and a ring in the level colour', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const level = db.prepare('SELECT badge_level FROM task_sets WHERE badge_id = ?').get(badge.id).badge_level;
+    const ring = { preschool: '#EF4444', level1: '#FBBF24', level2: '#3B82F6', level3: '#22C55E', level4: '#6B7280', level5: '#111827' }[level];
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    const body = text.slice(text.indexOf('<body'));
+    expect(body).not.toMatch(/flow-title|kicker|FamilyDash/);
+    expect(body).not.toContain('<h1');
+    expect(body).toContain(`--ring:${ring}`);
+    expect(body).toMatch(new RegExp(`<p class="eyebrow">Discover [^<]* · [^<]* · ${kid.name}</p><h2 class="name">${badge.name}</h2>`));
+  });
+
+  it('prints a ticked box and what the person typed for a step they have done in the app', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const steps = db.prepare(`
+      SELECT s.id, s.task_set_id FROM task_steps s JOIN task_sets ts ON ts.id = s.task_set_id
+      WHERE ts.badge_id = ? ORDER BY s.id`).all(badge.id);
+    db.prepare(`INSERT INTO task_step_completions (task_step_id, task_set_id, user_id, instance, input_response)
+                VALUES (?, ?, ?, 1, ?)`).run(steps[0].id, steps[0].task_set_id, kid.id, 'We drew <the> oak in the garden.');
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id, options: { lines: 2 } });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text.match(/class="box done"/g)).toHaveLength(1);
+    expect(text).toContain('<p class="ans">We drew &lt;the&gt; oak in the garden.</p>');
+    expect(text.match(/class="rules filled"/g)).toHaveLength(1);       // the other steps keep blank lines
+    expect(text).not.toMatch(/\d+ of \d+ done/);                       // a sheet never shows progress
   });
 
   it('keeps printing the steps a person was enrolled with after the library changes', async () => {
