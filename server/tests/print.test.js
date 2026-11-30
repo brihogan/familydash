@@ -97,11 +97,11 @@ describe('instant reports', () => {
     expect(text).toContain(`<p class="itxt solo">${long}</p>`);
   });
 
-  it('opens each sheet with the badge itself: no cover title, and a ring in the level colour', async () => {
+  it('opens each sheet with the badge itself: no cover title, and a ring in the soft level colour', async () => {
     const { badge, opts } = seedBadge();
     await enroll(fam.parentToken, kid.id, badge.id, opts);
     const level = db.prepare('SELECT badge_level FROM task_sets WHERE badge_id = ?').get(badge.id).badge_level;
-    const ring = { preschool: '#EF4444', level1: '#FBBF24', level2: '#3B82F6', level3: '#22C55E', level4: '#6B7280', level5: '#111827' }[level];
+    const ring = { preschool: '#FECACA', level1: '#FEF08A', level2: '#BFDBFE', level3: '#86EFAC', level4: '#D1D5DB', level5: '#D1D5DB' }[level];
     const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
     const body = text.slice(text.indexOf('<body'));
@@ -248,5 +248,59 @@ describe('what the model may put on a page', () => {
     expect(sanitizeEntry({ kind: 'none' })).toEqual({ kind: 'none' });
     expect(sanitizeEntry({ kind: 'weird', title: 'T', body: ['x'], asides: [{ pose: 'dance', text: 'hi' }] }))
       .toMatchObject({ kind: 'learn', asides: [{ pose: 'point', after: 99, text: 'hi' }] });
+  });
+});
+
+describe('bulleted sections in a step', () => {
+  it('reads inline bullets, bulleted lines and bare short lines as lists', async () => {
+    const { stepTextBlocks } = await import('../src/services/badgePrint/stepText.js');
+    expect(stepTextBlocks('Practice these cuts with a bar of soap: •        Push Cut – Angle the blade away.  Push. •        Score Line – A clear line. •        Stop Cut – Used when scoring.'))
+      .toEqual([
+        { type: 'p', text: 'Practice these cuts with a bar of soap:' },
+        { type: 'ul', items: ['Push Cut – Angle the blade away.  Push.', 'Score Line – A clear line.', 'Stop Cut – Used when scoring.'] },
+      ]);
+    expect(stepTextBlocks('Record every day:\n• Temperature\n● Cloud type\nIs this typical weather?'))
+      .toEqual([
+        { type: 'p', text: 'Record every day:' },
+        { type: 'ul', items: ['Temperature', 'Cloud type'] },
+        { type: 'p', text: 'Is this typical weather?' },
+      ]);
+    expect(stepTextBlocks('Practice the following carving cuts:\nPush Cut\nScore Line\nStop Cut'))
+      .toEqual([{ type: 'p', text: 'Practice the following carving cuts:' }, { type: 'ul', items: ['Push Cut', 'Score Line', 'Stop Cut'] }]);
+  });
+
+  it('leaves a sentence with a hard line break, or one line after a colon, as a sentence', async () => {
+    const { stepTextBlocks } = await import('../src/services/badgePrint/stepText.js');
+    for (const text of [
+      'Understand what 9/11 means. Look at pictures of what\nthe World Trade Center looked like before it was destroyed.',
+      'Add your house to the map at:\nhttps://example.org/teal-pumpkin',
+      'Learn to groom a horse.',
+    ]) expect(stepTextBlocks(text)).toEqual([{ type: 'p', text }]);
+    expect(stepTextBlocks('')).toEqual([]);
+  });
+
+  it('prints the list under its step on a sheet', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const steps = db.prepare(`
+      SELECT s.id FROM task_steps s JOIN task_sets ts ON ts.id = s.task_set_id
+      WHERE ts.badge_id = ? ORDER BY s.id`).all(badge.id);
+    db.prepare(`UPDATE task_steps SET name = ?, description = '' WHERE id = ?`)
+      .run('Practice these cuts: •   Push Cut – away from you. •   Stop Cut – <carefully>.', steps[0].id);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).toContain('<p class="ishort own">Practice these cuts:</p><ul class="sub"><li>Push Cut – away from you.</li><li>Stop Cut – &lt;carefully&gt;.</li></ul>');
+  });
+
+  it('puts the sign-off line under the badge description, above the steps', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    const body = text.slice(text.indexOf('<body'));
+    const sign = body.indexOf('class="sign"'), head = body.indexOf('class="sheet-head"'), list = body.indexOf('class="req-h"');
+    expect(head).toBeGreaterThan(-1);
+    expect(sign).toBeGreaterThan(head);
+    expect(sign).toBeLessThan(list);
   });
 });

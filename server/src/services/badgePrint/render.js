@@ -24,6 +24,8 @@
  * area, no-type, mono, no-awards, level, badges, picks, for, lines, title,
  * subtitle, style, guide, guide-name, voice, limit.
  */
+import { stepTextBlocks, hasList } from './stepText.js';
+
 export function renderHandbook(opts = {}, data = {}) {
   const given = (v) => v !== undefined && v !== null && v !== '' && v !== false;
   const arg = (name, dflt) => (given(opts[name]) ? opts[name] : dflt);
@@ -76,17 +78,19 @@ export function renderHandbook(opts = {}, data = {}) {
   const lib = data.lib;
 
   const LEVELS = [
-    { key: 'preschool', short: 'Pre', label: 'Preschool', ring: '#EF4444' },
-    { key: 'level1',    short: '1',   label: 'Level 1',   ring: '#FBBF24' },
-    { key: 'level2',    short: '2',   label: 'Level 2',   ring: '#3B82F6' },
-    { key: 'level3',    short: '3',   label: 'Level 3',   ring: '#22C55E' },
-    { key: 'level4',    short: '4',   label: 'Level 4',   ring: '#6B7280' },
-    { key: 'level5',    short: '5',   label: 'Level 5',   ring: '#111827' },
+    { key: 'preschool', short: 'Pre', label: 'Preschool', ring: '#FECACA' },
+    { key: 'level1',    short: '1',   label: 'Level 1',   ring: '#FEF08A' },
+    { key: 'level2',    short: '2',   label: 'Level 2',   ring: '#BFDBFE' },
+    { key: 'level3',    short: '3',   label: 'Level 3',   ring: '#86EFAC' },
+    { key: 'level4',    short: '4',   label: 'Level 4',   ring: '#D1D5DB' },
+    { key: 'level5',    short: '5',   label: 'Level 5',   ring: '#D1D5DB' },
   ];
-  // The outline round a badge on a sheet is its level's colour, as in the app
-  // (client BADGE_LEVELS.borderColor). Always a whole ring: a printed page is
-  // static, so it shows the level and never the progress.
-  const ringOf = (lvl) => (MONO ? '#44403c' : (lvl && lvl.ring) || '#44403c');
+  // The outline round a badge on a sheet matches the medallion in the app's
+  // badges list (TaskSetCard, minimal): the level's soft track shade (client
+  // BADGE_LEVELS.trackColor) as a ring at the edge, a white gap, then the art
+  // at 77% of the size. Always a whole ring in the soft shade: a printed page
+  // is static, so it shows the level and never the progress.
+  const ringOf = (lvl) => (MONO ? '#d6d3d1' : (lvl && lvl.ring) || '#d6d3d1');
 
   // Category order follows the printed book: the nine Discover areas, then awards.
   const CATEGORY_ORDER = [
@@ -349,8 +353,20 @@ export function renderHandbook(opts = {}, data = {}) {
     return `<ul class="${cls}">${items.map((r) => {
       const short = String(r.short_text || '').trim();
       const text = String(r.text || '').trim();
+      // A requirement that carries a bulleted section prints it as a list.
+      const blocks = stepTextBlocks(text);
+      const rich = (bs, cls) => bs.map((b) => (b.type === 'ul'
+        ? `<ul class="sub">${b.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`
+        : `<p class="${cls}">${esc(b.text)}</p>`)).join('');
       let body;
-      if (short) body = `<p class="ishort">${esc(short)}</p><p class="itxt">${esc(text)}</p>`;
+      if (short) body = `<p class="ishort">${esc(short)}</p>${rich(blocks, 'itxt')}`;
+      else if (hasList(blocks)) {
+        // The sentence that introduces the list is the step's own title when it is short.
+        const [lead, ...rest] = blocks;
+        body = lead.type === 'p'
+          ? rich([lead], lead.text.length <= OWN_TITLE_MAX ? 'ishort own' : 'itxt solo') + rich(rest, 'itxt solo')
+          : rich(blocks, 'itxt solo');
+      }
       else if (text.length <= OWN_TITLE_MAX) body = `<p class="ishort own">${esc(text)}</p>`;
       else body = `<p class="itxt solo">${esc(text)}</p>`;
       const note = String(r.note || '').trim();
@@ -619,8 +635,8 @@ export function renderHandbook(opts = {}, data = {}) {
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<div><p class="eyebrow">Award · ${esc(lvl.label)}${FOR ? ' · ' + esc(FOR) : ''}</p>`
       + `<h2 class="name">${esc(b.name)}</h2><p class="desc">${esc(b.description || '')}</p></div></div>`
-      + awardBody(b, lvl)
       + `<p class="sign">Earned on <span class="rule"></span> Confirmed by <span class="rule"></span></p>`
+      + awardBody(b, lvl)
       + `</article>`;
   }
 
@@ -669,6 +685,7 @@ export function renderHandbook(opts = {}, data = {}) {
             `<p class="desc">${esc(b.description || '')}</p>` + notice +
           `</div>` +
         `</div>` +
+        `<p class="sign">Finished on <span class="rule"></span> Checked by <span class="rule"></span></p>` +
         (must.length
           ? `<h3 class="req-h">Everyone does this</h3>${reqList(must)}`
           : '') +
@@ -678,7 +695,6 @@ export function renderHandbook(opts = {}, data = {}) {
               : (pick ? `Then pick ${pick} of these` : 'Then choose from these')}</h3>` +
             reqList(pool)
           : '') +
-        `<p class="sign">Finished on <span class="rule"></span> Checked by <span class="rule"></span></p>` +
       `</article>` +
       teachPages(b, lvl, must, pool, hue);
     });
@@ -928,8 +944,12 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .sheet { break-before: page; page-break-before: always; }
   .sheet:first-of-type { break-before: auto; page-break-before: auto; }
-  .sheet-head { display: flex; gap: 5mm; align-items: flex-start; margin-bottom: 5mm; }
-  .sheet .art { width: 32mm; height: 32mm; margin: 0; float: none; flex: none; border: 2.2mm solid var(--ring, var(--ink)); background: #fff; }
+  .sheet-head { display: flex; gap: 5mm; align-items: flex-start; margin-bottom: 4.5mm; }
+  /* 34mm medallion: 2.3mm ring (8/120), 1.6mm white gap, 26.2mm art (77%) — the app's proportions */
+  .sheet .art {
+    width: 34mm; height: 34mm; margin: 0; float: none; flex: none; box-sizing: border-box;
+    border: 2.3mm solid var(--ring, #d6d3d1); padding: 1.6mm; background: #fff;
+  }
   .sheet .name { font-size: 16pt; margin-bottom: 1.5mm; }
   .sheet .desc { font-size: 8.6pt; line-height: 1.4; -webkit-line-clamp: unset; display: block; }
   .req-h {
@@ -947,6 +967,9 @@ export function renderHandbook(opts = {}, data = {}) {
   .itxt { margin: 0 0 1.4mm; color: #57534e; }
   .itxt.solo { color: inherit; }
   .ishort.own { margin-bottom: 1.4mm; }
+  .reqs .sub { list-style: disc; margin: -.4mm 0 1.6mm; padding-left: 4.4mm; color: #44403c; }
+  .reqs .sub li { display: list-item; padding: 0 0 .5mm; break-inside: avoid; }
+  .reqs .sub li::marker { color: var(--ink); }
   .rules { --rh: 5.4mm; --rc: #ddd9d4; --rw: 0.2mm; }
   .rules i { display: block; height: var(--rh); border-bottom: var(--rw) solid var(--rc); }
   .rules.filled {
@@ -969,7 +992,7 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .sign {
     font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt; color: #78716c;
-    display: flex; align-items: baseline; gap: 2mm; margin: 0;
+    display: flex; align-items: baseline; gap: 2mm; margin: 0 0 5.5mm;
   }
   .sign .rule { flex: 1; border-bottom: 0.25mm solid #d6d3d1; }
 

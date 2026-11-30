@@ -2,6 +2,15 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — Soft level ring, bulleted steps as lists, sign-off moved up
+
+Printed badge art now matches the app's badges list: the level's soft colour as
+a ring, a white gap, then the art. Steps that carry a bulleted section (inline
+"•", bulleted lines, or short lines after a colon) show as real lists on the
+sheets and in the app (`stepText.js` / `stepText.jsx`, kept in step). The
+"Finished on / Checked by" line sits under the badge description, above the
+steps.
+
 ### 2026-11-30 — Sheets open with the badge; ticks and answers print
 
 Printed sheets no longer carry a cover title ("Ellie's badges", FamilyDash, the
