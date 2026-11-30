@@ -2,6 +2,15 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — Two-sided option for two-up sheets
+
+"Two-sided" tick beside Paper when Letter two-up is chosen. The report page
+splits the flowing sheets into real half-pages and arranges them cut-and-stack
+(`client/src/utils/imposeTwoUp.js`), so after cutting each half-sheet has one
+page on the front and the next on the back, and every badge starts on a new
+half-sheet. Print flipping on the short edge. Checked with headless-Chrome
+PDFs and in the app; not on a real printer.
+
 ### 2026-11-30 — Letter, two-up paper option
 
 New paper choice "Letter, two-up (cut in half)": two half-Letter pages

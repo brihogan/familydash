@@ -41,6 +41,9 @@ const clean = (o) => ({
   lines: Math.max(0, Math.min(5, Number.isFinite(+o.lines) ? Math.round(+o.lines) : 2)),
   area: String(o.area || '').trim().slice(0, 60),
   includeTeaching: !!o.includeTeaching,
+  // Two-sided only means something two-up: the report page rearranges the half-pages
+  // (client/src/utils/imposeTwoUp.js); the document itself is the same either way.
+  duplex: !!o.duplex && o.paper === 'letter-2up',
   taskSetIds: Array.isArray(o.taskSetIds) ? o.taskSetIds.map(Number).filter(Number.isInteger) : null,
 });
 

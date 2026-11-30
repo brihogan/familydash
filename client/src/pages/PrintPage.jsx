@@ -57,6 +57,7 @@ export default function PrintPage() {
   // catalogue
   const [area, setArea] = useState('');
   const [paper, setPaper] = useState('a5');
+  const [duplex, setDuplex] = useState(false);      // two-up sheets printed on both sides
 
   // a person's pack
   const [personId, setPersonId] = useState(null);
@@ -119,9 +120,10 @@ export default function PrintPage() {
   const options = useMemo(() => ({
     paper, taskSetIds: [...chosen], lines: Number(prefs.lines),
     includeTeaching: !!prefs.includeTeaching && !!overview?.teaching.allowed,
+    duplex: paper === 'letter-2up' && duplex,
     tone: prefs.tone, guide: prefs.guide, style: prefs.style,
     guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
-  }), [paper, chosen, prefs, overview]);
+  }), [paper, duplex, chosen, prefs, overview]);
 
   // What the learning pages would need written — asked before anyone commits.
   useEffect(() => {
@@ -317,6 +319,12 @@ export default function PrintPage() {
                 <span className={label}>Paper</span>
                 <Select value={paper} onChange={setPaper} options={PAPER} />
               </div>
+              {paper === 'letter-2up' && (
+                <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="After cutting, each half-sheet has page 1 on the front and page 2 on the back. Every badge starts on a new half-sheet.">
+                  <input type="checkbox" checked={duplex} onChange={(e) => setDuplex(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+                  Two-sided
+                </label>
+              )}
             </div>
 
             <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
@@ -396,7 +404,7 @@ export default function PrintPage() {
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.title}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         {new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}
+                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.duplex ? ' · two-sided' : ''}
                       </p>
                     </div>
                     {r.status === 'ready' && (

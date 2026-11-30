@@ -340,3 +340,15 @@ describe('Letter, two-up', () => {
     expect(imposed).toEqual(expected);
   });
 });
+
+describe('two-sided, two-up sheets', () => {
+  it('remembers the choice only for two-up paper, so the report page knows to rearrange the pages', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const make = (options) => request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id, options });
+    const twoUp = await make({ paper: 'letter-2up', duplex: true });
+    expect((await request(app).get(`/api/print/reports/${twoUp.body.id}`).set(as(kid.token))).body.options.duplex).toBe(true);
+    const a5 = await make({ paper: 'a5', duplex: true });
+    expect((await request(app).get(`/api/print/reports/${a5.body.id}`).set(as(kid.token))).body.options.duplex).toBe(false);
+  });
+});
