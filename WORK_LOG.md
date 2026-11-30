@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
+### 2026-11-30 — Letter, two-up paper option
+
+New paper choice "Letter, two-up (cut in half)": two half-Letter pages
+(139.7 × 215.9 mm) side by side on landscape Letter. Sheets flow down two
+columns; the catalogue is imposed cut-and-stack for two-sided printing (flip on
+short edge). No cut lines are printed. Checked with real PDFs from headless
+Chrome.
+
 ### 2026-11-30 — Soft level ring, bulleted steps as lists, sign-off moved up
 
 Printed badge art now matches the app's badges list: the level's soft colour as

@@ -19,7 +19,7 @@ const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':mem
   ? dirname(process.env.DATABASE_PATH) : join(here, '..', '..', '..', '..', 'data');
 const badgeImagesDir = join(dataDir, 'uploads', 'badges');
 
-export const PAPERS = ['a5', 'half-letter', 'letter', 'a4'];
+export const PAPERS = ['a5', 'half-letter', 'letter', 'a4', 'letter-2up'];
 export const STYLES = ['plain', 'comic', 'textbook', 'scientific'];
 export const GUIDES = ['none', 'kitten', 'doodle'];
 export const TEACHING_LIMIT = Number(process.env.TEACHING_MAX_PER_REPORT || 60);

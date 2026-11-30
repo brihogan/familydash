@@ -304,3 +304,39 @@ describe('bulleted sections in a step', () => {
     expect(sign).toBeLessThan(list);
   });
 });
+
+describe('Letter, two-up', () => {
+  const folios = (html) => [...html.matchAll(/<footer class="folio">(\d*)<\/footer>/g)].map((m) => m[1]);
+
+  it('flows a person\'s sheets down two half-Letter columns on landscape Letter', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'pack', userId: kid.id, options: { paper: 'letter-2up' } });
+    expect(res.status).toBe(201);
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).toContain('@page { size: 279.4mm 215.9mm; margin: 13mm 12mm; }');
+    expect(text).toContain('<section class="page recto flow twoup">');
+    expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
+  });
+
+  it('lays the catalogue out to be printed two-sided, cut down the middle and stacked', async () => {
+    for (let i = 0; i < 14; i++) seedBadge();
+    const make = async (paper) => {
+      const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'catalog', options: { paper } });
+      return (await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token))).text;
+    };
+    const plain = folios(await make('half-letter'));          // pages in reading order
+    const html = await make('letter-2up');
+    const imposed = folios(html);
+    expect(plain.length % 4).toBe(0);
+    expect(imposed).toHaveLength(plain.length);
+    expect(html.match(/<div class="sheet2">/g)).toHaveLength(plain.length / 2);
+    expect(html).toContain('@page { size: 279.4mm 215.9mm; margin: 0; }');
+    // front of sheet k: page 2k+1 beside the matching page of the second half;
+    // its back is mirrored, because turning the paper over swaps the halves.
+    const half = plain.length / 2, expected = [];
+    for (let k = 0; k < half / 2; k++) expected.push(plain[2 * k], plain[half + 2 * k], plain[half + 2 * k + 1], plain[2 * k + 1]);
+    expect(imposed).toEqual(expected);
+  });
+});

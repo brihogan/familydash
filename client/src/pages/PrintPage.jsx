@@ -6,7 +6,8 @@ import { printApi } from '../api/print.api.js';
 import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
 import { BADGE_LEVELS } from '../constants/badgeLevels.js';
 
-const PAPER = { a5: 'A5', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
+// 'letter-2up' is two half-Letter pages side by side on a landscape Letter sheet, to cut down the middle.
+const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
 const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
 const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid' };
 const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };

@@ -4,7 +4,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 
-const PAPER_NAMES = { a5: 'A5', 'half-letter': 'Half Letter (5.5 × 8.5 in)', letter: 'Letter', a4: 'A4' };
+const PAPER_NAMES = { a5: 'A5', 'half-letter': 'Half Letter (5.5 × 8.5 in)', letter: 'Letter', a4: 'A4', 'letter-2up': 'Letter' };
 
 /**
  * A finished report, shown exactly as it will print.
@@ -48,6 +48,7 @@ export default function PrintReportPage() {
 
   const paper = PAPER_NAMES[report?.options?.paper] || 'A5';
   const duplex = report?.kind === 'catalog';
+  const twoUp = report?.options?.paper === 'letter-2up';
 
   return (
     <div className="flex flex-col h-[calc(100dvh-4rem)] max-w-5xl mx-auto px-4 py-4">
@@ -75,7 +76,9 @@ export default function PrintReportPage() {
       {html && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           In the print dialog choose paper size <b>{paper}</b>, margins <b>{duplex ? 'None' : 'Default'}</b>, and turn on{' '}
-          <b>Background graphics</b>{duplex ? <>. Print <b>two-sided</b> — the pages are laid out for binding.</> : '.'}
+          <b>Background graphics</b>{duplex && !twoUp ? <>. Print <b>two-sided</b> — the pages are laid out for binding.</> : '.'}
+          {twoUp && !duplex && <> It prints <b>landscape</b>, two pages to a sheet: cut down the middle, and the left half comes before the right.</>}
+          {twoUp && duplex && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile.</>}
         </p>
       )}
 

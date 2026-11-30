@@ -38,8 +38,14 @@ export function renderHandbook(opts = {}, data = {}) {
     'half-letter': { w: 139.7, h: 215.9 },
     'letter':      { w: 215.9, h: 279.4 },
     'a4':          { w: 210,   h: 297   },
+    'letter-2up':  { w: 139.7, h: 215.9 },   // each half of a landscape Letter sheet
   }[PAPER];
-  if (!SHEET) throw new Error('paper must be one of a5, half-letter, letter, a4');
+  if (!SHEET) throw new Error('paper must be one of a5, half-letter, letter, a4, letter-2up');
+  // Two-up: two half-Letter pages side by side on a landscape Letter sheet, to
+  // be cut down the middle. SHEET stays the size of one page; PRINT is the
+  // paper that goes through the printer.
+  const TWO_UP = PAPER === 'letter-2up';
+  const PRINT  = TWO_UP ? { w: SHEET.w * 2, h: SHEET.h } : SHEET;
   const PER_PAGE  = Number(arg('per-page', 4));
   const LIMIT     = arg('limit') ? Number(arg('limit')) : 0;
   const SECTIONS  = flag('sections');
@@ -705,7 +711,7 @@ export function renderHandbook(opts = {}, data = {}) {
     // art, the eyebrow (area · level · who) and the name. A badge that is short
     // of optionals says so in its own header.
     pages.push(
-      `<section class="page recto flow"><div class="body">${blocks.join('')}</div></section>`
+      `<section class="page recto flow${TWO_UP ? ' twoup' : ''}"><div class="body">${blocks.join('')}</div></section>`
     );
   }
 
@@ -770,7 +776,7 @@ export function renderHandbook(opts = {}, data = {}) {
   };
 
   const css = `
-  @page { size: ${SHEET.w}mm ${SHEET.h}mm; margin: ${MODE === 'worksheet' ? '13mm 12mm' : '0'}; }
+  @page { size: ${PRINT.w}mm ${PRINT.h}mm; margin: ${MODE === 'worksheet' ? '13mm 12mm' : '0'}; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #fff; }
   /* ticks, rings and ruled answers are part of the page, not decoration */
@@ -1124,6 +1130,30 @@ export function renderHandbook(opts = {}, data = {}) {
 
   ${STYLE_CSS[STYLE] || ''}
 
+  /* ── two-up on Letter ──
+     Sheets flow, so the paper is two columns the width of a half-Letter page:
+     down the left half, then the right, then the next sheet of paper. The gap
+     is the two inner margins; the cut is down its middle, and nothing is
+     printed there to mark it.
+     Whatever started a new page now starts a new half. On screen it stays one
+     column — a preview of the pages, not of the paper. */
+  @media print {
+    .page.flow.twoup {
+      width: auto; overflow: visible; columns: 2; column-gap: 24mm; column-fill: auto;
+    }
+    /* no page-break-before here: it is an alias of break-before and would undo it */
+    .twoup .sheet, .twoup .teach-div { break-before: column; }
+    .twoup .sheet:first-of-type { break-before: auto; }
+  }
+  /* The catalogue has fixed pages, so two of them sit side by side on each
+     side of the paper, in cut-and-stack order (see impose2up). */
+  .sheet2 {
+    position: relative; display: flex; width: ${PRINT.w}mm; height: ${PRINT.h}mm;
+    break-after: page; page-break-after: always;
+  }
+  .sheet2:last-child { break-after: auto; page-break-after: auto; }
+  .sheet2 > .page { break-after: auto; page-break-after: auto; }
+
   /* screen preview only — the printer sees the pages bare */
   @media screen {
     html, body { background: #e9e6e0; }
@@ -1134,17 +1164,36 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   `;
 
+  // Cut-and-stack for a two-sided book: print two-sided flipping on the SHORT
+  // edge, cut the stack down the middle, put the left pile on the right pile,
+  // and the pages run 1…N with each leaf's back being the next page. So the
+  // left halves carry the first half of the book and the right halves the
+  // second; a back side is mirrored, because turning the paper over swaps its
+  // halves.
+  function impose2up(list) {
+    const all = [...list];
+    const blank = `<section class="page blank"></section>`;
+    while (all.length % 4 !== 0) all.push(blank);
+    const half = all.length / 2, out = [];
+    for (let k = 0; k < half / 2; k++) {
+      out.push(`<div class="sheet2">${all[2 * k]}${all[half + 2 * k]}</div>`);           // front
+      out.push(`<div class="sheet2">${all[half + 2 * k + 1]}${all[2 * k + 1]}</div>`);   // back
+    }
+    return out;
+  }
+
   const html = `<!doctype html>
   <html lang="en"><head><meta charset="utf-8">
   <title>${esc(TITLE)}</title>
   <style>${css}</style>
   </head><body>
-  ${pages.join('\n')}
+  ${(TWO_UP && MODE === 'catalog' ? impose2up(pages) : pages).join('\n')}
   </body></html>`;
 
   return {
     html,
     pages: MODE === 'catalog' ? pages.length : null,
+    twoUp: TWO_UP,
     badgeCount: badges.length,
     unresolved: [...new Set(unresolved)],
   };
