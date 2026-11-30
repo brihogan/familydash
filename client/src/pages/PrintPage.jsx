@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
+import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
 import { BADGE_LEVELS } from '../constants/badgeLevels.js';
 
 const PAPER = { a5: 'A5', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
@@ -61,6 +62,8 @@ export default function PrintPage() {
   const [chosen, setChosen] = useState(new Set());
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const [estimate, setEstimate] = useState(null);
+  const [picking, setPicking] = useState(null);     // the badge whose optionals are being chosen
+  const pickedSomething = useRef(false);
 
   const say = (e, fallback) => setError(e?.response?.data?.error || fallback);
 
@@ -78,12 +81,33 @@ export default function PrintPage() {
 
   const person = useMemo(() => overview?.members.find((m) => m.id === personId) || null, [overview, personId]);
 
-  // Pick up a person's saved preferences and tick everything they still have to do.
+  // Pick up a person's saved preferences and tick everything that is ready to
+  // print: still to do, and with all its optionals chosen. A badge that is
+  // short of optionals starts unticked — it can be ticked by hand to print
+  // with those rows missing, and ticks itself once the optionals are chosen.
+  // Keyed on who it is, not on the overview object, so refreshing the list
+  // does not undo ticks made by hand.
+  const personKey = person?.id ?? null;
   useEffect(() => {
     if (!person) return;
     setPrefs(loadPrefs(person.id));
-    setChosen(new Set(person.items.filter((i) => !i.done).map((i) => i.taskSetId)));
-  }, [person]);
+    setChosen(new Set(person.items.filter((i) => !i.done && !i.unpicked).map((i) => i.taskSetId)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [personKey]);
+
+  // Closing the chooser: re-read the list, and tick the badge if it is now complete.
+  const closePicker = async () => {
+    const was = picking;
+    setPicking(null);
+    if (!was || !pickedSomething.current) return;
+    pickedSomething.current = false;
+    try {
+      const o = await printApi.overview();
+      setOverview(o);
+      const item = o.members.find((m) => m.id === personId)?.items.find((i) => i.taskSetId === was.taskSetId);
+      if (item && !item.unpicked) setChosen((s) => new Set(s).add(was.taskSetId));
+    } catch { /* the list just stays as it was */ }
+  };
 
   const setPref = (patch) => setPrefs((p) => {
     const next = { ...p, ...patch };
@@ -236,8 +260,8 @@ export default function PrintPage() {
           <>
             <ul className="divide-y divide-gray-100 dark:divide-gray-700 mb-4">
               {person.items.map((i) => (
-                <li key={i.taskSetId}>
-                  <label className="flex items-center gap-3 py-2 cursor-pointer">
+                <li key={i.taskSetId} className="flex items-center gap-2">
+                  <label className="flex-1 min-w-0 flex items-center gap-3 py-2 cursor-pointer">
                     <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
                     <BadgeThumb file={i.imageFile} isAward={i.isAward} />
                     <span className="flex-1 min-w-0">
@@ -247,12 +271,18 @@ export default function PrintPage() {
                         {i.done ? ' · finished' : i.stepCount ? ` · ${i.completedCount} of ${i.stepCount} done` : ''}
                       </span>
                     </span>
-                    {i.unpicked > 0 && (
-                      <span className="shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
-                        {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
-                      </span>
-                    )}
                   </label>
+                  {i.unpicked > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPicking(i)}
+                      title={`Choose ${person.name}’s optionals for ${i.name}`}
+                      className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
+                    >
+                      {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
+                      <span className="ml-1" aria-hidden="true">›</span>
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -264,11 +294,15 @@ export default function PrintPage() {
                   {incomplete.length === 1 ? 'One sheet' : `${incomplete.length} sheets`} will print with rows missing
                 </p>
                 <p className="text-xs mb-2">
-                  {person.name} still has optionals to choose on {incomplete.map((i) => i.name).join(', ')}. A sheet only shows the optionals already picked — choose them first, then print.
+                  A sheet only shows the optionals already picked. Choose the rest first, then print:
                 </p>
-                <button onClick={() => navigate(`/tasks/${person.id}`)} className="text-xs font-semibold underline">
-                  Go to {person.name}’s badges
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {incomplete.map((i) => (
+                    <button key={i.taskSetId} type="button" onClick={() => setPicking(i)} className="text-xs font-semibold underline">
+                      Choose for {i.name}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -320,7 +354,8 @@ export default function PrintPage() {
                     )}
                   </div>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {!estimate ? 'Working out what needs writing…'
+                    {chosen.size === 0 ? 'Tick a badge above to see what its learning pages would need.'
+                      : !estimate ? 'Working out what needs writing…'
                       : estimate.toWrite === 0
                         ? `All ${estimate.requirements} steps already have a learning page in this voice — this will be ready straight away.`
                         : <>
@@ -397,6 +432,16 @@ export default function PrintPage() {
           </ul>
         </section>
       )}
+
+      {/* The badge page's own chooser, so missing optionals can be fixed without leaving. */}
+      <OptionalPickerForTaskSet
+        open={!!picking}
+        onClose={closePicker}
+        userId={person?.id}
+        taskSetId={picking?.taskSetId ?? null}
+        name={picking ? `${person?.name ? person.name + ' · ' : ''}${picking.name}` : ''}
+        onChanged={() => { pickedSomething.current = true; }}
+      />
     </div>
   );
 }

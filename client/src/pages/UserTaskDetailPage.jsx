@@ -17,6 +17,7 @@ import { familyApi } from '../api/family.api.js';
 import { BADGE_LEVELS } from '../constants/badgeLevels.js';
 import BadgeImageLightbox from '../components/badges/BadgeImageLightbox.jsx';
 import BadgePreviewModal from '../components/badges/BadgePreviewModal.jsx';
+import OptionalPickerModal from '../components/badges/OptionalPickerModal.jsx';
 import BadgeBrowser from '../components/badges/BadgeBrowser.jsx';
 import Modal from '../components/shared/Modal.jsx';
 import AwardDetail from '../components/awards/AwardDetail.jsx';
@@ -26,7 +27,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { playChoreCheck, playVictory } from '../utils/sounds.js';
 import { awardProgress } from '../utils/awardProgress.js';
 import useScrollLock from '../hooks/useScrollLock.js';
-import { renderEarnBadgeRef } from '../utils/earnBadgeRef.jsx';
 import useAiTutorEnabled, { aiTutorEnabledFor, memberFirstName } from '../constants/aiFlags.js';
 import { tierForLevel, ANSWER_REVIEW_MIN_CHARS } from '../constants/aiTiers.js';
 import useStepChat from '../components/ai/useStepChat.js';
@@ -2317,13 +2317,6 @@ export default function UserTaskDetailPage() {
   // Tuple { category, stepId } so we can route a picked badge back to the
   // right step via the link API. category === '*' = no category filter.
   const [areaBrowser, setAreaBrowser] = useState(null);
-  // Optional-picker rows whose full description is expanded (by opt id).
-  const [pickerExpanded, setPickerExpanded] = useState(new Set());
-  const togglePickerExpand = (id) => setPickerExpanded((prev) => {
-    const next = new Set(prev);
-    next.has(id) ? next.delete(id) : next.add(id);
-    return next;
-  });
   // Progress reported by CountAtLevelAwardDetail (WOW award). null until
   // its API call lands; { count, min, isComplete, … } afterward. The
   // header ring + count pill use this when the task_set is count_at_level.
@@ -2883,148 +2876,19 @@ export default function UserTaskDetailPage() {
         )}
       </Modal>
 
-      {/* Optional-task picker modal — full library of optionals for this
-          badge with toggle state. Selected entries get a green outline +
-          check + dimmed text; click toggles add/remove. Steps with any
-          completion history are locked (refuse to remove on the server
-          would lose progress) — those show check + lock and don't toggle. */}
-      <Modal
+      {/* Optional-task picker — shared with the Print page. */}
+      <OptionalPickerModal
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        title={`Optional tasks — ${selectedOptCount} of ${levelOptCount} selected`}
-        subtitle={optionalPool ? `${optionalPool.length} available to choose from` : undefined}
-        size="xl"
-        stickyHeader
-      >
-        {!optionalPool ? (
-          <p className="text-sm text-gray-500 dark:text-gray-400">Loading…</p>
-        ) : (
-          <>
-            {swapError && (
-              <p className="text-sm text-red-600 dark:text-red-400 mb-3">{swapError}</p>
-            )}
-            <div className="space-y-2">
-              {optionalPool.map((opt) => {
-                const isSelected   = selectedOptReqIds.has(opt.id);
-                const selectedStep = steps.find((s) => s.badge_opt_req_id === opt.id && s.is_active);
-                const completed    = (selectedStep?.completed_count || 0);
-                const repeat       = (selectedStep?.repeat_count || 1);
-                const isDone       = isSelected && completed >= repeat;
-                const hasProgress  = isSelected && completed > 0;
-                // Can't add more once at quota (server rejects too); also
-                // can't remove a step that already has completion history.
-                const cantAddMore  = !isSelected && optionalsRemaining <= 0;
-                const locked       = hasProgress || cantAddMore;
-                const onClick = () => {
-                  if (locked || swapping) return;
-                  if (isSelected) handleRemoveOptional(opt.id);
-                  else            handleAddOptional(opt.id);
-                };
-                // Show the punchy summary; reveal the full text via a chevron.
-                const optShort = opt.short_text && opt.short_text.trim();
-                const hasFull  = optShort && optShort !== (opt.text || '').trim();
-                const label    = optShort || opt.text;
-                const expanded = pickerExpanded.has(opt.id);
-                const inert    = swapping || locked;
-                return (
-                  <div
-                    key={opt.id}
-                    role="button"
-                    tabIndex={inert ? -1 : 0}
-                    aria-disabled={inert}
-                    onClick={() => { if (!inert) onClick(); }}
-                    onKeyDown={(e) => { if (!inert && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}
-                    className={`w-full text-left flex gap-3 p-3 rounded-lg border-2 transition-colors ${
-                      isDone
-                        ? 'bg-green-50 dark:bg-green-900/20 border-green-500 dark:border-green-600 opacity-80'
-                        : isSelected
-                          ? `bg-green-50 dark:bg-green-900/20 border-green-400 dark:border-green-600 ${hasProgress ? 'opacity-80' : 'hover:bg-green-100 dark:hover:bg-green-900/30'}`
-                          : cantAddMore
-                            ? 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 opacity-50 cursor-not-allowed'
-                            : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20'
-                    } ${inert ? 'cursor-default' : 'cursor-pointer'}`}
-                    title={isDone
-                      ? 'Already completed — locked.'
-                      : hasProgress
-                        ? 'You already have progress on this step — swap it instead of removing.'
-                        : cantAddMore
-                          ? `You've picked all ${levelOptCount} optionals for this level — deselect one first.`
-                          : undefined}
-                  >
-                    <span
-                      className={`mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs ${
-                        isSelected
-                          ? 'bg-green-500 text-white'
-                          : 'border-2 border-amber-400 text-amber-500'
-                      }`}
-                    >
-                      {isSelected ? '✓' : '+'}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start gap-1">
-                        <span
-                          className={`text-sm leading-snug whitespace-pre-line min-w-0 ${
-                            isDone
-                              ? 'text-gray-400 dark:text-gray-500 line-through'
-                              : isSelected
-                                ? 'text-gray-500 dark:text-gray-400'
-                                : 'text-gray-800 dark:text-gray-100'
-                          }`}
-                        >
-                          {renderEarnBadgeRef(label, opt.linked_badge_id, opt.linked_badge_name)}
-                        </span>
-                        {/* Show-more chevron — sits immediately right of the title. */}
-                        {hasFull && (
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); togglePickerExpand(opt.id); }}
-                            aria-label={expanded ? 'Hide details' : 'Show details'}
-                            title={expanded ? 'Hide details' : 'Show details'}
-                            className="shrink-0 mt-0.5 w-5 h-5 flex items-center justify-center rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                          >
-                            <span className={`text-[10px] inline-block transition-transform ${expanded ? 'rotate-90' : ''}`}>▶</span>
-                          </button>
-                        )}
-                      </div>
-                      {expanded && hasFull && (
-                        <div className="mt-1.5 p-2 rounded-md bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-700">
-                          <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-line">{opt.text}</p>
-                        </div>
-                      )}
-                    </div>
-                    {/* Co-assignees — other family members doing this optional who
-                        haven't finished it, so the kid can choose to team up. */}
-                    {optionalCoAssignees[opt.id]?.length > 0 && (
-                      <div
-                        className="flex items-center shrink-0 self-center"
-                        title={`Also working on this: ${optionalCoAssignees[opt.id].map((u) => u.name).join(', ')}`}
-                      >
-                        {optionalCoAssignees[opt.id].slice(0, 3).map((u, i) => (
-                          <span
-                            key={u.id}
-                            className={`relative rounded-full ring-2 ring-white dark:ring-gray-800 inline-flex ${i === 0 ? '' : '-ml-2'}`}
-                            style={{ zIndex: 10 - i }}
-                          >
-                            <Avatar name={u.name} color={u.avatar_color} emoji={u.avatar_emoji} size="xs" />
-                          </span>
-                        ))}
-                        {optionalCoAssignees[opt.id].length > 3 && (
-                          <span className="ml-1 text-[10px] font-semibold text-gray-400 dark:text-gray-500">+{optionalCoAssignees[opt.id].length - 3}</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {optionalPool.length === 0 && (
-                <p className="text-sm text-gray-500 dark:text-gray-400 text-center py-6">
-                  No optional tasks defined for this badge.
-                </p>
-              )}
-            </div>
-          </>
-        )}
-      </Modal>
+        pool={optionalPool}
+        steps={steps}
+        levelOptCount={levelOptCount}
+        busy={swapping}
+        error={swapError}
+        coAssignees={optionalCoAssignees}
+        onAdd={handleAddOptional}
+        onRemove={handleRemoveOptional}
+      />
 
       {showAwardModal && taskSet && (
         <AwardCompletionModal
