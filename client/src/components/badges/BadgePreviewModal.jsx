@@ -5,6 +5,7 @@ import useScrollLock from '../../hooks/useScrollLock.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import BadgeImageLightbox from './BadgeImageLightbox.jsx';
 import { renderEarnBadgeRef } from '../../utils/earnBadgeRef.jsx';
+import StepText from '../../utils/stepText.jsx';
 
 // One preview row: shows the punchy summary (short_text) when present, with a
 // ▶ chevron that expands the full original text in a boxed inset — mirroring
@@ -19,12 +20,14 @@ function PreviewStep({ row, rowKey, bullet, bulletClass, textClass, expandedSet,
     <li className="flex gap-2.5">
       <span className={`mt-0.5 shrink-0 ${bulletClass}`}>{bullet}</span>
       <div className="flex-1 min-w-0">
-        <p className={`${textClass} leading-snug whitespace-pre-line`}>
-          {renderEarnBadgeRef(label, row.linked_badge_id, row.linked_badge_name)}
-        </p>
+        <StepText
+          text={label}
+          className={`${textClass} leading-snug`}
+          decorate={(t) => renderEarnBadgeRef(t, row.linked_badge_id, row.linked_badge_name)}
+        />
         {expanded && hasFull && (
           <div className="mt-1.5 p-2 rounded-md bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-700">
-            <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-line">{row.text}</p>
+            <StepText text={row.text} className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed" />
           </div>
         )}
       </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Modal from '../shared/Modal.jsx';
 import Avatar from '../shared/Avatar.jsx';
 import { renderEarnBadgeRef } from '../../utils/earnBadgeRef.jsx';
+import StepText from '../../utils/stepText.jsx';
 import { taskSetsApi } from '../../api/taskSets.api.js';
 import { badgesApi } from '../../api/badges.api.js';
 
@@ -113,17 +114,18 @@ export default function OptionalPickerModal({
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start gap-1">
-                      <span
-                        className={`text-sm leading-snug whitespace-pre-line min-w-0 ${
+                      <StepText
+                        as="span"
+                        text={label}
+                        decorate={(t) => renderEarnBadgeRef(t, opt.linked_badge_id, opt.linked_badge_name)}
+                        className={`text-sm leading-snug min-w-0 ${
                           isDone
                             ? 'text-gray-400 dark:text-gray-500 line-through'
                             : isSelected
                               ? 'text-gray-500 dark:text-gray-400'
                               : 'text-gray-800 dark:text-gray-100'
                         }`}
-                      >
-                        {renderEarnBadgeRef(label, opt.linked_badge_id, opt.linked_badge_name)}
-                      </span>
+                      />
                       {/* Show-more chevron — sits immediately right of the title. */}
                       {hasFull && (
                         <button
@@ -139,7 +141,7 @@ export default function OptionalPickerModal({
                     </div>
                     {expanded && hasFull && (
                       <div className="mt-1.5 p-2 rounded-md bg-gray-50 dark:bg-gray-900/40 border border-gray-200 dark:border-gray-700">
-                        <p className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed whitespace-pre-line">{opt.text}</p>
+                        <StepText text={opt.text} className="text-xs text-gray-600 dark:text-gray-400 leading-relaxed" />
                       </div>
                     )}
                   </div>

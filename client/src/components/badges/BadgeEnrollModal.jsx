@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Modal from '../shared/Modal.jsx';
 import { badgesApi } from '../../api/badges.api.js';
 import { BADGE_LEVELS } from '../../constants/badgeLevels.js';
+import StepText from '../../utils/stepText.jsx';
 
 function LevelPill({ level }) {
   const cfg = BADGE_LEVELS[level];
@@ -114,7 +115,7 @@ export default function BadgeEnrollModal({ badge, userId, userLevel, onClose, on
                 {requirements.map((req) => (
                   <li key={req.id} className="flex gap-2 text-sm text-gray-600 dark:text-gray-300">
                     <span className="mt-0.5 shrink-0 text-brand-500">•</span>
-                    <span className="whitespace-pre-line">{req.text}</span>
+                    <StepText as="span" text={req.text} className="min-w-0" />
                   </li>
                 ))}
               </ul>
@@ -152,9 +153,7 @@ export default function BadgeEnrollModal({ badge, userId, userLevel, onClose, on
                           onChange={() => toggleOpt(opt.id)}
                           className="mt-0.5 accent-brand-500 shrink-0"
                         />
-                        <span className="text-sm text-gray-700 dark:text-gray-300 leading-snug whitespace-pre-line">
-                          {opt.text}
-                        </span>
+                        <StepText as="span" text={opt.text} className="text-sm text-gray-700 dark:text-gray-300 leading-snug min-w-0" />
                       </label>
                     </li>
                   );

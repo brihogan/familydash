@@ -18,6 +18,7 @@ import { BADGE_LEVELS } from '../constants/badgeLevels.js';
 import BadgeImageLightbox from '../components/badges/BadgeImageLightbox.jsx';
 import BadgePreviewModal from '../components/badges/BadgePreviewModal.jsx';
 import OptionalPickerModal from '../components/badges/OptionalPickerModal.jsx';
+import StepText from '../utils/stepText.jsx';
 import BadgeBrowser from '../components/badges/BadgeBrowser.jsx';
 import Modal from '../components/shared/Modal.jsx';
 import AwardDetail from '../components/awards/AwardDetail.jsx';
@@ -457,7 +458,7 @@ function StepFocusModal({ step, taskSet, onComplete, onClose, onSaveNotes, onSav
                   {heading}
                 </h2>
                 <div className="mt-4 w-full text-left bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-                  <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">{bodyText}</p>
+                  <StepText text={bodyText} className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed" />
                 </div>
               </>
             );
@@ -1302,9 +1303,10 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
 
       {/* Step name + description */}
       <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium transition-colors whitespace-pre-line ${showDone ? 'line-through text-gray-400 dark:text-gray-500' : step._limitedToday ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-200'}`}>
-          {step._displayName || step.name}
-        </p>
+        <StepText
+          text={step._displayName || step.name}
+          className={`text-sm font-medium transition-colors ${showDone ? 'line-through text-gray-400 dark:text-gray-500' : step._limitedToday ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-200'}`}
+        />
         {/* Conversation marker — how far this step has been dug into. Counts
             come from the page's one wonders fetch (see useWonders). */}
         {aiTutorEnabledFor(userId) && threadCountFor(step.id) > 1 && (
