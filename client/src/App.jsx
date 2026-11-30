@@ -30,6 +30,8 @@ import TaskSetDetailPage from './pages/TaskSetDetailPage.jsx';
 import UserTaskDetailPage from './pages/UserTaskDetailPage.jsx';
 import AwardTreePage from './pages/AwardTreePage.jsx';
 import KidOverviewPage from './pages/KidOverviewPage.jsx';
+import PrintPage from './pages/PrintPage.jsx';
+import PrintReportPage from './pages/PrintReportPage.jsx';
 import FamilyActivityPage from './pages/FamilyActivityPage.jsx';
 import DisplayPage from './pages/DisplayPage.jsx';
 import InboxPage from './pages/InboxPage.jsx';
@@ -90,6 +92,8 @@ export default function App() {
               <Route path="/rewards" element={<RewardsPage />} />
               <Route path="/code-apps" element={<AppsPage />} />
               <Route path="/kid/:userId" element={<KidOverviewPage />} />
+              <Route path="/print" element={<PrintPage />} />
+              <Route path="/print/report/:id" element={<PrintReportPage />} />
 
               {/* Admin-only routes */}
               <Route element={<AdminRoute />}>

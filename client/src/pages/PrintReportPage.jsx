@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { printApi } from '../api/print.api.js';
+
+const PAPER_NAMES = { a5: 'A5', 'half-letter': 'Half Letter (5.5 × 8.5 in)', letter: 'Letter', a4: 'A4' };
+
+/**
+ * A finished report, shown exactly as it will print.
+ *
+ * The page comes from the server as a complete document and goes into a
+ * sandboxed frame: it carries its own page size and margins, which only apply
+ * if it prints as its own document, and the sandbox means nothing inside it
+ * can run script (learning pages include drawings written by a model).
+ */
+export default function PrintReportPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const frame = useRef(null);
+  const [report, setReport] = useState(null);
+  const [html, setHtml] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const r = await printApi.get(id);
+        if (!live) return;
+        setReport(r);
+        if (r.status !== 'ready') { setError('This report is not ready yet.'); return; }
+        const page = await printApi.html(id);
+        if (live) setHtml(page);
+      } catch (e) {
+        if (live) setError(e?.response?.data?.error || 'Could not load this report.');
+      }
+    })();
+    return () => { live = false; };
+  }, [id]);
+
+  const print = () => {
+    const w = frame.current?.contentWindow;
+    if (!w) return;
+    w.focus();
+    w.print();
+  };
+
+  const paper = PAPER_NAMES[report?.options?.paper] || 'A5';
+  const duplex = report?.kind === 'catalog';
+
+  return (
+    <div className="flex flex-col h-[calc(100dvh-4rem)] max-w-5xl mx-auto px-4 py-4">
+      <div className="flex items-center gap-3 mb-3">
+        <button
+          onClick={() => navigate('/print')}
+          className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"
+        >
+          <FontAwesomeIcon icon={faArrowLeft} className="mr-2" />Back
+        </button>
+        <h1 className="flex-1 min-w-0 truncate text-lg font-bold text-gray-900 dark:text-gray-100">
+          {report?.title || 'Report'}
+        </h1>
+        <button
+          onClick={print}
+          disabled={!html}
+          className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 disabled:opacity-40"
+        >
+          <FontAwesomeIcon icon={faPrint} className="mr-2" />Print
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
+
+      {html && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+          In the print dialog choose paper size <b>{paper}</b>, margins <b>{duplex ? 'None' : 'Default'}</b>, and turn on{' '}
+          <b>Background graphics</b>{duplex ? <>. Print <b>two-sided</b> — the pages are laid out for binding.</> : '.'}
+        </p>
+      )}
+
+      {(report?.notes || []).length > 0 && html && (
+        <ul className="mb-3 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+          {report.notes.map((n, i) => <li key={i}>{n}</li>)}
+        </ul>
+      )}
+
+      {html ? (
+        <iframe
+          ref={frame}
+          title={report?.title || 'Report'}
+          srcDoc={html}
+          sandbox="allow-same-origin allow-modals"
+          className="flex-1 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-100"
+        />
+      ) : !error && (
+        <div className="flex-1 rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse" />
+      )}
+    </div>
+  );
+}

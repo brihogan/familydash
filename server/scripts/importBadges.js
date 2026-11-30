@@ -13,6 +13,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
 import { runMigrations } from '../src/db/migrations.js';
+import { stripLevelRef } from './lib/stripLevelRef.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -64,26 +65,7 @@ function normalizeCategory(raw) {
 // clause. If the post-strip text begins with a conjunction fragment
 // ("and 2", "but X"), drop that too — that's left-over from a multi-clause
 // reference that the previous step's authoring didn't fully repeat.
-function stripLevelRef(text) {
-  let t = (text || '').trim();
-  // Strip leading punctuation that snuck in from list-marker leftovers.
-  t = t.replace(/^[.,;:]\s*/, '');
-  // The cross-reference clause itself.
-  t = t.replace(
-    /^Do\s+(?:Preschool|Level\s*\d+)\s+requirements?\s*(?:#\s*|number\s+)?\d+(?:\s*(?:&|and|,)\s*#?\s*\d+)*\s*[,.]?\s*/i,
-    ''
-  );
-  // Fragment left behind by a partial author edit: "and 2", "& 2", "but #3"
-  // (the cross-ref fragment with a numeric reference).
-  t = t.replace(/^(and|or|but|&)\s+#?\d+\s*[,.]?\s*/i, '');
-  // Conjunction fragment with a continuation word ("but identify…",
-  // "and learn…"). When CU authors write "Do Level N requirement 2,
-  // but identify at least 5 species" we want just "Identify at least 5
-  // species." after the cross-ref is stripped. Drop the conjunction and
-  // capitalize the next word.
-  t = t.replace(/^(and|but|also|or)\s+(\w)/i, (_, _conj, ch) => ch.toUpperCase());
-  return t.trim();
-}
+// (implementation lives in ./lib/stripLevelRef.js, shared with refreshScrapedBadges.js)
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 

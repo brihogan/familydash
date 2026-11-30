@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faGear, faUsers, faClipboardCheck, faTrophy, faArrowsRotate, faShieldHalved, faListCheck } from '@fortawesome/free-solid-svg-icons';
+import { faGear, faUsers, faClipboardCheck, faTrophy, faArrowsRotate, faShieldHalved, faListCheck, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { useFamilySettings } from '../context/FamilySettingsContext.jsx';
 import { familyApi } from '../api/family.api.js';
 import DeviceTokensCard from '../components/settings/DeviceTokensCard.jsx';
@@ -32,6 +32,12 @@ function buildSettingsCards(choresLabel) {
     icon:        faShieldHalved,
     label:       'Badge Library',
     description: 'Browse and manage the Curiosity Untamed badge library.',
+  },
+  {
+    to:          '/print',
+    icon:        faPrint,
+    label:       'Print',
+    description: 'The badge catalogue, and working sheets for the badges someone has chosen.',
   },
   {
     to:          '/rewards',

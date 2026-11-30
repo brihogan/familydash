@@ -42,7 +42,8 @@ const LEVEL_KEY = {
   'Level 4':   'level4',
   'Level 5':   'level5',
 };
-const WORD_TO_N = { one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12 };
+const WORD_TO_N = { zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
+  thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20 };
 function parseCount(w) {
   // Accept either a number word ("three") or a digit string ("3"). Returns
   // null on neither, so the caller falls back to actual.length.
@@ -77,13 +78,19 @@ export function normalize(text) {
   // doesn't re-match starting from position N of a long run, which would
   // split `_____` into `_` + `\n____`).
   t = t.replace(/(?<![\n_])(_{3,})/g, '\n$1');
+  // The flat layout (see parseFlatLayout) puts level names INSIDE requirement
+  // text — "Level 4 and Level 5: Find out more…" — and its real structure is
+  // already one block per line. Splitting on level names there would break
+  // those sentences in two, so the header pass below is for the old
+  // per-level layout only.
+  const flat = isFlatLayout(t);
   // Newline before each level / preschool / optional section header. Headers
   // may use ":", " – ", " — ", " - ", or no separator before "_____" (Optional
   // sometimes has none). We just need to spot the section name so the line
   // parser can take it from there. SKIP if the match falls inside an open
   // parenthetical — "Level 2 – 3" inside "(Level 2 – 3, Level 3 – 4)" is
   // continuation prose, not a section header.
-  t = t.replace(
+  if (!flat) t = t.replace(
     /(?<!\n)(\s)(Preschool\s*[:–—-]|Level\s*[1-5]\s*[:–—-]|Optional Requirements?\s*[:–—-]?(?=\s|_))/g,
     (match, _sp, hdr, offset, full) => {
       const before = full.slice(0, offset);
@@ -115,6 +122,219 @@ function parseRequirement(raw) {
   return { number, starred, text: m[2].trim() };
 }
 
+// ─── Flat layout ──────────────────────────────────────────────────────────────
+// Since mid-2026 CU publishes badges as ONE numbered list, with the levels
+// described up front instead of sectioned:
+//
+//   Instructions:
+//   Preschool (ages 3-5): Complete requirements #1 and #2 and choose one more. (Three total)
+//   Level 1 (grades K-2): Complete requirements #1-3 and choose two more. (Five total)
+//   …
+//   _____1. …
+//   _____2. …
+//
+// There are no "*" markers; which requirements are required is carried by the
+// "#1-N" ranges. Three variants turn up:
+//   range         the above
+//   all           "Do all requirements listed below." — no levels at all; any
+//                 that don't apply are named only in a prose note
+//   unstructured  a numbered list with no instructions block (a page CU has
+//                 not finished converting) — levels cannot be recovered
+//
+// Output keeps the shape the old per-level layout produced, because
+// importBadges.js stores each level's NEWLY required rows and derives pick
+// counts as totalRequired − starredCount:
+//   levels[lvl].requirements  the rows that first become required at lvl
+//   levels[lvl].starredCount  how many of those there are
+//   levels[lvl].totalRequired starredCount + the level's "choose N more"
+// plus cumulativeRequired / optionalPicks / siteTotal for anything that wants
+// the page's own numbers.
+const LEVEL_ORDER  = ['preschool', 'level1', 'level2', 'level3', 'level4', 'level5'];
+const REQ_MARK_RE  = /^_{2,}\s*\*?\s*(\d+)\s*[.)]?\s*\*?\s*(.*)$/;
+const RANGE_HINT   = /(?:Complete|Do)\s+requirements?\s+#\s*\d/i;
+const DO_ALL_HINT  = /\bDo all (?:of the )?requirements?\b/i;
+// An old-layout section header, wherever it sits: "Level 1: Do four requirements
+// including the two starred". Some old pages only reach their first one after
+// a few numbered rows (or misspell the first — "Preschools:"), so its absence
+// ahead of the first requirement proves nothing; it has to be absent entirely.
+const OLD_SECTION  = /(?:Preschools?|Level\s*[1-5])\s*[:–—-]\s*(?:the\s+)?(?:Do|Choose|Complete)\s+(?:the\s+)?\w+\s+(?:starred\s+)?requirements?/i;
+
+function levelKeyOf(raw) {
+  const name = raw.replace(/\s+/g, ' ').replace(/level/i, 'Level').replace(/preschool/i, 'Preschool');
+  return LEVEL_KEY[name] || null;
+}
+
+function isFlatLayout(text) {
+  const firstReq = text.search(/_{3,}\s*\*?\s*\d/);
+  const head = firstReq < 0 ? text : text.slice(0, firstReq);
+  if (RANGE_HINT.test(head)) return true;
+  // "all" and "unstructured" have no old-style section header anywhere.
+  return firstReq >= 0 && !OLD_SECTION.test(text);
+}
+
+// "Complete requirements #1 and #2 and choose one more. (Three total)"
+function parseRangeInstruction(tail) {
+  const m = tail.match(
+    /(?:Complete|Do)\s+requirements?\s+(.*?)(?=\s*,?\s*and\s+(?:then\s+)?(?:choose|pick|select)\b|\s+plus\b|[.(]|$)/i
+  );
+  if (!m) return null;
+  const required = new Set();
+  const rest = m[1].replace(
+    /#?\s*(\d+)\s*(?:[-–—]|through|thru|to)\s*#?\s*(\d+)/gi,
+    (_, a, b) => { for (let i = +a; i <= +b; i++) required.add(i); return ' '; }
+  );
+  for (const x of rest.matchAll(/#?\s*(\d+)/g)) required.add(+x[1]);
+  if (!required.size) return null;
+  const choose = tail.match(/(?:choose|pick|select)\s+(?:any\s+)?(\w+)\s+(?:more|others?|additional|optional)/i);
+  const total  = tail.match(/\(\s*(\w+)\s+total\s*\)/i);
+  return {
+    required,
+    choose:    choose ? (parseCount(choose[1]) ?? 0) : 0,
+    siteTotal: total ? parseCount(total[1]) : null,
+  };
+}
+
+export function parseFlatLayout(lines) {
+  const firstReq = lines.findIndex((l) => REQ_MARK_RE.test(l));
+  if (firstReq < 0) return null;
+  const head = lines.slice(0, firstReq);
+
+  const instr = [];
+  for (const l of head) {
+    const h = l.match(/^(Preschool|Level\s*[1-5])\b[^:]*:\s*(.*)$/i);
+    const parsed = h && parseRangeInstruction(h[2]);
+    if (parsed) instr.push({ key: levelKeyOf(h[1]), ...parsed });
+  }
+  const sectioned = lines.some((l) => OLD_SECTION.test(l));
+  const layout = instr.length ? 'range'
+    : sectioned ? null
+    : head.some((l) => DO_ALL_HINT.test(l)) ? 'all'
+    : 'unstructured';
+  if (!layout) return null;   // old per-level layout — parseLevels handles it
+
+  // Every numbered row, with what follows it folded in. After the first
+  // marker NOTHING is a section header: a line like "Level 2: What training
+  // do you need?" is part of the requirement above it.
+  //
+  // Numbering that goes BACKWARDS is not a new requirement. Two things cause
+  // it on live pages: a sub-list that reuses the marker ("_____14. Low salt"
+  // under a requirement about diets), and the previous edition's rows left
+  // pasted beneath the new ones (Kindness: #1-29, then the old #7-31). Either
+  // way those rows are set aside and reported, never added to the badge. The
+  // run ends when the main sequence picks up where it left off. A number that
+  // merely REPEATS the one before it ("5, 5, 6") is a typo, and that row is a
+  // requirement in its own right — and so is a LONE out-of-sequence row
+  // ("14, 1, 15"), which is a real requirement with a mistyped number.
+  const reqs = [];
+  const setAside = [];
+  const trailer = [];
+  const restarts = [];
+  let cur = null, inTrailer = false, maxMain = 0, inAside = false, lastAside = 0, seq = 0;
+  for (const l of lines.slice(firstReq)) {
+    const m = l.match(REQ_MARK_RE);
+    if (m && !inTrailer) {
+      const n = +m[1];
+      cur = { number: n, text: m[2].trim(), seq: seq++ };
+      const backwards = n < maxMain;
+      if (inAside && n !== lastAside + 1 && n > maxMain) inAside = false;       // main sequence resumes
+      if (!inAside && backwards) { inAside = true; restarts.push({ at: n, after: maxMain, rows: [] }); }
+      if (inAside) { restarts[restarts.length - 1].rows.push(cur); lastAside = n; }
+      else { reqs.push(cur); maxMain = Math.max(maxMain, n); }
+      continue;
+    }
+    if (/^Optional Requirements?\s*[:;–—-]?\s*$/i.test(l)) continue;   // decorative divider
+    // A links block after the list belongs to the page, not to whichever
+    // requirement happens to come last. Everything from here on is kept
+    // aside rather than folded into that requirement's text.
+    if (/^Third[- ]Party Resources?\b/i.test(l)) { cur = null; inTrailer = true; }
+    if (inTrailer) { trailer.push(l); continue; }
+    if (cur) cur.text = (cur.text + '\n' + l).trim();
+  }
+
+  const out = { levels: {}, optionalRequirements: [], layout, warnings: [] };
+  if (trailer.length) out.resources = trailer.join('\n');
+  for (const run of restarts) {
+    if (run.rows.length === 1) {
+      // one stray row: keep it as a requirement, in its place on the page
+      reqs.push(run.rows[0]);
+      out.warnings.push(`requirement #${run.at} is out of sequence after #${run.after} — kept; its number is probably a typo`);
+    } else {
+      setAside.push(...run.rows);
+      out.warnings.push(`numbering restarts at #${run.at} after #${run.after} — a sub-list or leftover rows; `
+        + `${run.rows.length} rows set aside, not treated as requirements`);
+    }
+  }
+  reqs.sort((a, b) => a.seq - b.seq);
+  if (setAside.length) out.setAside = setAside.map((r) => ({ number: r.number, text: r.text }));
+  // Required numbers resolve to the FIRST row carrying that number; a later
+  // row with the same number is a separate requirement and stays optional.
+  const byNumber = new Map();
+  for (const r of reqs) {
+    if (byNumber.has(r.number)) out.warnings.push(`requirement #${r.number} appears twice`);
+    else byNumber.set(r.number, r);
+  }
+
+  if (layout === 'range') {
+    const assigned = new Set();       // requirement numbers
+    const usedRows = new Set();       // the rows those numbers resolved to
+    instr.sort((a, b) => LEVEL_ORDER.indexOf(a.key) - LEVEL_ORDER.indexOf(b.key));
+    for (const lv of instr) {
+      if (!lv.key) continue;
+      const fresh = [...lv.required].sort((a, b) => a - b).filter((n) => !assigned.has(n));
+      const rows = [];
+      for (const n of fresh) {
+        assigned.add(n);
+        const r = byNumber.get(n);
+        if (r) { usedRows.add(r); rows.push({ number: n, starred: true, text: r.text }); }
+        else out.warnings.push(`${lv.key} requires #${n}, which is not on the page`);
+      }
+      if (lv.siteTotal != null && lv.siteTotal !== lv.required.size + lv.choose) {
+        out.warnings.push(
+          `${lv.key}: page says ${lv.siteTotal} total but lists ${lv.required.size} required + ${lv.choose} to choose`
+        );
+      }
+      out.levels[lv.key] = {
+        totalRequired: rows.length + lv.choose,
+        starredCount: rows.length,
+        requirements: rows,
+        cumulativeRequired: lv.required.size,
+        optionalPicks: lv.choose,
+        siteTotal: lv.siteTotal,
+      };
+    }
+    out.optionalRequirements = reqs.filter((r) => !usedRows.has(r))
+      .map((r) => ({ number: r.number, starred: false, text: r.text, level: null }));
+  } else if (layout === 'all') {
+    // Every requirement, at every level the badge is offered. Levels it is
+    // NOT offered at are named only in prose: "…it is not offered to Preschool
+    // and Level 1 members."
+    const excluded = new Set();
+    for (const l of head) {
+      const m = l.match(/\bnot\s+(?:offered|available|open)\s+(?:to|for|at)\s+([^.]*)/i);
+      if (!m) continue;
+      for (const x of m[1].matchAll(/Preschool|Level\s*[1-5]/gi)) excluded.add(levelKeyOf(x[0]));
+    }
+    for (const key of LEVEL_ORDER) {
+      if (excluded.has(key)) continue;
+      out.levels[key] = {
+        totalRequired: reqs.length,
+        starredCount: reqs.length,
+        requirements: reqs.map((r) => ({ number: r.number, starred: true, text: r.text })),
+        cumulativeRequired: reqs.length,
+        optionalPicks: 0,
+        siteTotal: null,
+      };
+    }
+  } else {
+    // No instructions block: we can read the list but not who must do what.
+    // Hand the rows back unassigned so a refresh can keep the level split it
+    // already has rather than flattening the badge.
+    out.unassigned = reqs.map((r) => ({ number: r.number, text: r.text }));
+    out.warnings.push('no Instructions block — level assignment cannot be read from this page');
+  }
+  return out;
+}
+
 export function parseLevels(text) {
   // Walk the text and find each level section + the lines inside.
   //
@@ -126,7 +346,9 @@ export function parseLevels(text) {
   // those get pushed into `sharedQueue` and every subsequent starred
   // requirement is duplicated into them until the optional section opens.
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-  const out = { levels: {}, optionalRequirements: [] };
+  const flat = parseFlatLayout(lines);
+  if (flat) return flat;
+  const out = { levels: {}, optionalRequirements: [], layout: 'sections', warnings: [] };
   let currentSection = null; // 'preschool' | 'level1' | … | '_optional'
   let currentTotal   = null;
   let currentStarred = null;

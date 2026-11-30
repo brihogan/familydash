@@ -123,7 +123,15 @@ export default function SettingsBadgesPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6">
-      <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-1">Badge Library</h1>
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Badge Library</h1>
+        <button
+          onClick={() => navigate('/print')}
+          className="shrink-0 text-sm px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-brand-400"
+        >
+          Print the catalogue
+        </button>
+      </div>
       <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
         Browse all {total || ''} badges and assign them to your kids.
       </p>

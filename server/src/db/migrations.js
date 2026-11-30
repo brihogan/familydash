@@ -1323,4 +1323,138 @@ export function runMigrations(db) {
     }
   }
 
+  // v100: bring the Woodworking badge (CU, by Doreen Olson) up to the edition
+  //   now published. Our rows came from the 2026-03-04 scrape, when the page
+  //   still used CU's old per-level layout: each level restated the one before
+  //   ("Do Preschool requirements 1 & 2. Find ten things…", "Do Level 2 #1…",
+  //   and at Level 5 "Do Eagle requirements 1 & 2 & 3" — Eagle being Level 4).
+  //   stripLevelRef in importBadges.js removes the simple forms of those
+  //   references but not these, so once enrollment flattens every level up to
+  //   the kid's own, a Level 5 task set came out as 17 steps that point at each
+  //   other.
+  //
+  //   CU has since rewritten the badge into its current layout: one flat list
+  //   of 20, where the level decides how many of #1-7 are required and how many
+  //   to pick from the rest. This applies that edition — 7 required rows, the
+  //   new #6 capstone included, and pick counts 1/2/3/4/5/7.
+  //
+  //   The optional TEXT did not change between editions, only its numbering,
+  //   so those rows are renumbered in place (+4) to keep
+  //   badge_optional_requirements.id stable — task_steps FK to it. Required
+  //   rows carry no FK (enrollment copies their text), so they are replaced
+  //   outright. Existing enrollments keep the steps they were created with;
+  //   only new enrollments pick up the current ladder.
+  const wood = db.prepare(`SELECT id FROM badges WHERE slug = 'woodworking-badge'`).get();
+  if (wood) {
+    const isBroken = db.prepare(
+      `SELECT COUNT(*) AS n FROM badge_level_requirements
+        WHERE badge_id = ? AND text LIKE '%Eagle requirements%'`
+    ).get(wood.id).n > 0;
+    if (isBroken) {
+      const REQUIRED = [
+        ['preschool', 0, 'What is woodworking? What are some things that woodworkers would make? Find three pictures of something a woodworker made. These can be anything from bookshelves to jewelry boxes.', 'Learn what woodworking is and find examples'],
+        ['preschool', 1, 'Look at three different types of wood i.e: oak, pine, cherry. Be able to identify a knot in a piece of wood.', 'Compare three woods and spot a knot'],
+        ['level1', 2, 'Be able to identify the following tools: hand saw, combination square, C-clamp, sawhorse, claw hammer, plane, file, hand drill, nails, screws, and sandpaper. Practice pounding five nails into wood. Leave one sticking up just a little and then remove it using the back of your hammer. When should a person wear safety goggles near woodworking?', 'Identify basic tools and pound five nails'],
+        ['level2', 3, 'Be able to identify the following: vise, awl (or punch), nail set, putty knife, mallet, and chisel. If your family doesn’t own all of them, go look at them in a store or online. You also need to be able to identify an electric drill, table or circular saw, and jigsaw.', 'Identify shop tools and power tools'],
+        ['level3', 4, 'Practice on scrap lumber the following: drilling at least five holes, pounding in ten nails, screwing in five screws, and chiseling a groove at least three inches in length. Practice cutting a board in half.', 'Practice drilling, nailing, screwing, chiselling'],
+        ['level4', 5, 'Plan, build, and finish a woodworking project from your own design. Create a materials list, budget, cutting plan, and timeline before beginning construction.', 'Design, build and finish your own project'],
+        ['level5', 6, 'Teach someone how to do a skill from this badge or teach some knowledge about this badge to someone. You can teach kids, your spouse, seniors, anyone, just as long as you are sharing your newfound knowledge.', 'Teach a skill from this badge to someone'],
+      ];
+      const OPT_SHORT = {
+        8: 'Practice measuring and marking wood to cut',
+        9: 'Price out two woodworking projects',
+        10: 'Sand and finish an unfinished wood item',
+        11: "Tour a factory, mill or carpenter's shop",
+        12: 'Learn board sizes, clamping and doweling',
+        13: 'Visit a craft fair and see carving',
+        14: 'Decorate a project two different ways',
+        15: 'Visit a tree farm or earn the Trees badge',
+        16: 'Visit a wood art museum and use burl',
+        17: 'Research woodworking wages and watch framing',
+        18: 'Build or repair wood for charity',
+        19: 'Study woodworking and house-building history',
+        20: 'Assist in a class that uses wood',
+      };
+      db.transaction(() => {
+        db.prepare(`DELETE FROM badge_level_requirements WHERE badge_id = ?`).run(wood.id);
+        const ins = db.prepare(
+          `INSERT INTO badge_level_requirements (badge_id, level, sort_order, text, short_text)
+           VALUES (?, ?, ?, ?, ?)`
+        );
+        for (const [lvl, so, text, short] of REQUIRED) ins.run(wood.id, lvl, so, text, short);
+
+        // Renumber descending so the +4 shift never collides with a live row.
+        const bump = db.prepare(
+          `UPDATE badge_optional_requirements SET req_number = req_number + 4 WHERE id = ?`
+        );
+        const olds = db.prepare(
+          `SELECT id FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number DESC`
+        ).all(wood.id);
+        for (const r of olds) bump.run(r.id);
+
+        const setShort = db.prepare(
+          `UPDATE badge_optional_requirements SET short_text = ? WHERE badge_id = ? AND req_number = ?`
+        );
+        for (const [n, short] of Object.entries(OPT_SHORT)) setShort.run(short, wood.id, Number(n));
+
+        db.prepare(`UPDATE badges SET level_opt_counts = ? WHERE id = ?`).run(
+          JSON.stringify({ preschool: 1, level1: 2, level2: 3, level3: 4, level4: 5, level5: 7 }),
+          wood.id,
+        );
+      })();
+      console.log('[migrations] v100: Woodworking badge repaired (7 required, optionals 8-20).');
+    }
+  }
+
+  // v101: printing.
+  //   print_reports   one row per thing someone asked to print — the badge
+  //     catalogue, or one person's badges and awards. Without teaching pages a
+  //     report is rendered on the spot; with them it runs in the background
+  //     (each uncached requirement is a model call) and the row carries its
+  //     progress, so the family can leave and come back to it.
+  //   badge_teaching  the AI-written "learning page" for one requirement at one
+  //     reading voice. Keyed by a hash of the requirement TEXT, not its position
+  //     in the badge: a library refresh renumbers rows freely, and a rewritten
+  //     requirement rightly misses the cache and gets written afresh.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS print_reports (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      family_id       INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+      created_by      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      subject_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      kind            TEXT    NOT NULL,                 -- 'catalog' | 'pack'
+      title           TEXT    NOT NULL,
+      options         TEXT    NOT NULL DEFAULT '{}',    -- JSON, as requested
+      status          TEXT    NOT NULL DEFAULT 'queued',-- queued | running | ready | failed
+      progress_done   INTEGER NOT NULL DEFAULT 0,
+      progress_total  INTEGER NOT NULL DEFAULT 0,
+      html            TEXT,
+      notes           TEXT    NOT NULL DEFAULT '[]',    -- JSON list of things the reader should know
+      error           TEXT,
+      created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      finished_at     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_print_reports_family ON print_reports(family_id, created_at);
+    CREATE TABLE IF NOT EXISTS badge_teaching (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      badge_id    INTEGER NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
+      text_hash   TEXT    NOT NULL,
+      voice       TEXT    NOT NULL,                     -- reading tier + tone, e.g. 'tween+dry'
+      requirement TEXT    NOT NULL,                     -- the text it was written for
+      content     TEXT    NOT NULL,                     -- JSON entry; {"kind":"none"} = nothing to teach
+      model       TEXT,
+      created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (badge_id, text_hash, voice)
+    );
+  `);
+  // A report that was mid-flight when the server stopped will never finish.
+  // Say so, rather than leaving a progress bar that never moves. What it had
+  // already written is in badge_teaching, so asking again is cheap.
+  db.prepare(`
+    UPDATE print_reports
+       SET status = 'failed', error = 'The server restarted before this finished. Generate it again — pages already written are kept.',
+           finished_at = datetime('now')
+     WHERE status IN ('queued', 'running')
+  `).run();
+
 }

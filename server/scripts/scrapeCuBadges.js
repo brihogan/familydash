@@ -11,6 +11,14 @@
  *   emoji               Re-fetch every badge in the DB that has no image_file
  *                       so we can backfill the 151 emoji-only rows.
  *   slugs               Fetch a comma-separated list of slugs (one-off use).
+ *   snapshot            Fetch EVERY badge page into a dated folder,
+ *                       CuriosityUntamed/raw-YYYY-MM-DD/, and do nothing else:
+ *                       no parsing, no badges.json, no DB, no images. This is
+ *                       step one of a library refresh — CU edits and adds
+ *                       badges every month, and a refresh has to be reviewed
+ *                       as a diff before anything is applied. Resumable: pages
+ *                       already in the folder are skipped. --date=YYYY-MM-DD
+ *                       continues an earlier day's folder.
  *
  * Auth
  *   Badge detail pages are behind CU's member auth. Set CU_COOKIE to the full
@@ -65,6 +73,7 @@ const args = process.argv.slice(2).reduce((m, a) => {
 }, {});
 
 const MODE     = args.mode || 'missing';
+const SNAPSHOT_DIR = join(CU_DIR, `raw-${args.date || new Date().toISOString().slice(0, 10)}`);
 const DRY_RUN  = !!args.dry;
 const SLUG_ARG = (args.slugs || '').split(',').map(s => s.trim()).filter(Boolean);
 
@@ -84,8 +93,8 @@ async function fetchSitemapSlugs() {
   return slugs;
 }
 
-async function fetchBadgeHtml(slug) {
-  const cached = join(RAW_DIR, `${slug}.html`);
+async function fetchBadgeHtml(slug, dir = RAW_DIR) {
+  const cached = join(dir, `${slug}.html`);
   if (existsSync(cached) && !args.refetch) {
     return readFileSync(cached, 'utf8');
   }
@@ -175,7 +184,8 @@ export function parseBadgeHtml(slug, html) {
     || html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)?.[1]
     || html;
   const contentText = htmlToText(contentHtml);
-  const { levels, optionalRequirements } = parseLevels(normalize(contentText));
+  const parsedLevels = parseLevels(normalize(contentText));
+  const { levels, optionalRequirements } = parsedLevels;
   // Post-process: strip any boilerplate the continuation logic absorbed
   // into the LAST requirement of each level + the LAST optional. Footer
   // chrome (Disclaimer, Copyright, Contact Us, JS snippets) tends to
@@ -188,6 +198,13 @@ export function parseBadgeHtml(slug, html) {
   for (const o of optionalRequirements) o.text = clipFooter(o.text);
   out.levels = levels;
   out.optionalRequirements = optionalRequirements;
+  // Which page layout this was, anything the parser was unsure of, and — for a
+  // page with no Instructions block — the rows it could read but not assign.
+  out.layout = parsedLevels.layout || 'sections';
+  out.warnings = parsedLevels.warnings || [];
+  if (parsedLevels.unassigned) {
+    out.unassigned = parsedLevels.unassigned.map((r) => ({ ...r, text: clipFooter(r.text) }));
+  }
 
   return out;
 }
@@ -265,6 +282,16 @@ async function resolveTargetSlugs() {
   const cu = JSON.parse(readFileSync(BADGES_JSON, 'utf8'));
   const known = new Set(cu.badges.map(b => b.slug));
 
+  if (MODE === 'snapshot') {
+    // Everything the sitemap lists, plus everything we hold — a slug of ours
+    // that has left the sitemap is worth one request to learn whether it was
+    // retired or renamed. Certificate pages live under /badges/ but are not
+    // badges.
+    const sitemap = await fetchSitemapSlugs();
+    return [...new Set([...sitemap, ...known])]
+      .filter((s) => s && !/certificates?(-level-\d)?$/.test(s) && !/-certificates-/.test(s))
+      .sort();
+  }
   if (MODE === 'missing') {
     const sitemap = await fetchSitemapSlugs();
     return [...sitemap].filter(s => !known.has(s)).sort();
@@ -297,6 +324,38 @@ async function main() {
   if (DRY_RUN) {
     slugs.slice(0, 20).forEach(s => console.log(`  ${s}`));
     if (slugs.length > 20) console.log(`  …and ${slugs.length - 20} more`);
+    return;
+  }
+
+  if (MODE === 'snapshot') {
+    if (!existsSync(SNAPSHOT_DIR)) mkdirSync(SNAPSHOT_DIR, { recursive: true });
+    const failed = [];
+    let fetched = 0, had = 0, unauthRun = 0;
+    for (const slug of slugs) {
+      if (existsSync(join(SNAPSHOT_DIR, `${slug}.html`))) { had++; continue; }
+      try {
+        await fetchBadgeHtml(slug, SNAPSHOT_DIR);
+        fetched++; unauthRun = 0;
+        if (fetched % 25 === 0) console.log(`  ${fetched + had}/${slugs.length}`);
+      } catch (e) {
+        failed.push({ slug, error: e.message });
+        console.warn(`  ✗ ${e.message}`);
+        // A dead cookie fails every page the same way — stop rather than
+        // send eight hundred requests that cannot succeed.
+        unauthRun = /unauth/i.test(e.message) ? unauthRun + 1 : 0;
+        if (unauthRun >= 3) {
+          console.error('\nThree pages in a row came back unauthorised. Refresh CU_COOKIE and re-run — pages already saved are kept.');
+          break;
+        }
+      }
+      await sleep(REQUEST_DELAY_MS);
+    }
+    writeFileSync(join(SNAPSHOT_DIR, '_manifest.json'), JSON.stringify({
+      takenAt: new Date().toISOString(), targets: slugs.length,
+      saved: fetched + had, fetchedThisRun: fetched, failed,
+    }, null, 2));
+    console.log(`\nSnapshot: ${fetched + had}/${slugs.length} pages in ${SNAPSHOT_DIR}`);
+    console.log(`  fetched this run ${fetched}, already there ${had}, failed ${failed.length}`);
     return;
   }
 

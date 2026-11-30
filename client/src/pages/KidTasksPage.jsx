@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faMedal, faTag, faXmark, faTicket, faStar, faCheck, faShieldHalved, faTrophy, faChevronRight, faFolder } from '@fortawesome/free-solid-svg-icons';
+import { faMedal, faTag, faXmark, faTicket, faStar, faCheck, faShieldHalved, faTrophy, faChevronRight, faFolder, faPrint } from '@fortawesome/free-solid-svg-icons';
 import LoadingSkeleton from '../components/shared/LoadingSkeleton.jsx';
 import KidProfilePicker from '../components/shared/KidProfilePicker.jsx';
 import Modal from '../components/shared/Modal.jsx';
@@ -295,6 +295,19 @@ export default function KidTasksPage() {
               <FontAwesomeIcon icon={faTicket} className="text-xs" />
               {ticketBalance}
             </span>
+          )}
+          {/* Straight to the Print page with this person already chosen. */}
+          {useBadges && (
+            <button
+              type="button"
+              onClick={() => navigate(`/print?for=${userId}`)}
+              title={`Print ${firstName ? firstName + '’s' : 'these'} badges and awards`}
+              aria-label="Print badges and awards"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm font-medium text-gray-700 dark:text-gray-200 hover:border-brand-300 dark:hover:border-brand-500/50 hover:text-brand-600 dark:hover:text-brand-400 shadow-sm transition-colors"
+            >
+              <FontAwesomeIcon icon={faPrint} className="text-brand-500" />
+              <span className="hidden sm:inline">Print</span>
+            </button>
           )}
         </div>
       </div>

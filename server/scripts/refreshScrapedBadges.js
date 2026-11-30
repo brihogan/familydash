@@ -27,6 +27,7 @@ import { readFileSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import Database from 'better-sqlite3';
+import { stripLevelRef } from './lib/stripLevelRef.js';
 
 const __dirname    = dirname(fileURLToPath(import.meta.url));
 const CU_DIR       = join(__dirname, '../../../CuriosityUntamed');
@@ -38,20 +39,8 @@ const LEVELS = ['preschool', 'level1', 'level2', 'level3', 'level4', 'level5'];
 const inFile = process.argv[2] || '/tmp/cu-parsed-badges.json';
 const parsed = JSON.parse(readFileSync(inFile, 'utf8'));
 
-// Strip cross-references like "Do Preschool requirements 1 & 2" — mirrors
-// importBadges.js (which has the canonical comment). Keep these two in sync
-// when adjusting; we should probably hoist into a shared util eventually.
-function stripLevelRef(text) {
-  let t = (text || '').trim();
-  t = t.replace(/^[.,;:]\s*/, '');
-  t = t.replace(
-    /^Do\s+(?:Preschool|Level\s*\d+)\s+requirements?\s*(?:#\s*|number\s+)?\d+(?:\s*(?:&|and|,)\s*#?\s*\d+)*\s*[,.]?\s*/i,
-    ''
-  );
-  t = t.replace(/^(and|or|but|&)\s+#?\d+\s*[,.]?\s*/i, '');
-  return t.trim();
-}
-
+// stripLevelRef (cross-references like "Do Preschool requirements 1 & 2") is
+// shared with importBadges.js — see ./lib/stripLevelRef.js.
 function normalizeCategory(c) {
   if (!c) return null;
   return c.replace(/&amp;/g, '&').trim();

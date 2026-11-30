@@ -1,0 +1,153 @@
+/**
+ * Print reports: the badge catalogue, or one person's badges and awards.
+ *
+ * A report is a row in print_reports holding finished, print-ready HTML.
+ * Catalogues and plain packs are rendered on the spot. A pack with teaching
+ * pages has to write whatever is not yet cached — one model call per
+ * requirement — so it runs in the background and the row carries its progress;
+ * the family can close the page and come back.
+ */
+import { existsSync, readdirSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
+import { renderHandbook } from './render.js';
+import { loadLibrary, buildPacks } from './packs.js';
+import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
+  ? dirname(process.env.DATABASE_PATH) : join(here, '..', '..', '..', '..', 'data');
+const badgeImagesDir = join(dataDir, 'uploads', 'badges');
+
+export const PAPERS = ['a5', 'half-letter', 'letter', 'a4'];
+export const STYLES = ['plain', 'comic', 'textbook', 'scientific'];
+export const GUIDES = ['none', 'kitten', 'doodle'];
+export const TEACHING_LIMIT = Number(process.env.TEACHING_MAX_PER_REPORT || 60);
+// Roughly what one written requirement costs on the default model; shown to the
+// parent before they start, never billed from.
+export const EST_COST_PER_ENTRY = 0.06;
+
+function imageResolver() {
+  const have = new Set(existsSync(badgeImagesDir) ? readdirSync(badgeImagesDir) : []);
+  return (b) => (b.image_file && have.has(b.image_file) ? `/api/uploads/badges/${encodeURIComponent(b.image_file)}` : null);
+}
+
+const clean = (o) => ({
+  paper: PAPERS.includes(o.paper) ? o.paper : 'a5',
+  style: STYLES.includes(o.style) ? o.style : 'plain',
+  guide: GUIDES.includes(o.guide) ? o.guide : 'none',
+  guideName: String(o.guideName || '').trim().slice(0, 30),
+  tone: TONES[o.tone] ? o.tone : 'plain',
+  lines: Math.max(0, Math.min(5, Number.isFinite(+o.lines) ? Math.round(+o.lines) : 2)),
+  area: String(o.area || '').trim().slice(0, 60),
+  includeTeaching: !!o.includeTeaching,
+  taskSetIds: Array.isArray(o.taskSetIds) ? o.taskSetIds.map(Number).filter(Number.isInteger) : null,
+});
+
+export function renderCatalog(db, o) {
+  const opts = clean(o);
+  return renderHandbook({
+    mode: 'catalog', 'per-page': 6, sections: true, index: true, paper: opts.paper,
+    area: opts.area || undefined, 'no-type': !!opts.area,
+    title: opts.area || 'The Badge Book',
+    subtitle: opts.area ? 'Badges in this Area of Discovery' : 'Every badge, by Area of Discovery',
+  }, { lib: loadLibrary(db), imgSrc: imageResolver() });
+}
+
+function renderPack(db, person, o, built) {
+  const opts = clean(o);
+  const lib = loadLibrary(db);
+  const teachLookup = opts.includeTeaching
+    ? (b, row) => getCached(db, b.id, row.text, voiceFor(built.packs.get(b.id)?.level, opts.tone)) || null
+    : undefined;
+  return renderHandbook({
+    mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines,
+    title: `${person.name}'s badges`,
+    subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+    style: opts.includeTeaching ? opts.style : 'plain',
+    guide: opts.includeTeaching && opts.guide !== 'none' ? opts.guide : '',
+    'guide-name': opts.guideName || (opts.guide === 'kitten' ? 'Pip' : opts.guide === 'doodle' ? 'Gus' : ''),
+  }, { lib, imgSrc: imageResolver(), packs: built.packs, callouts: built.callouts, teachLookup });
+}
+
+/** What a pack would involve, before anyone commits to generating it. */
+export function estimatePack(db, userId, o) {
+  const opts = clean(o);
+  const built = buildPacks(db, userId, opts.taskSetIds);
+  const { requirements, missing } = countMissing(db, built.rows, opts.tone);
+  const toWrite = Math.min(missing, TEACHING_LIMIT);
+  return {
+    sheets: built.packs.size, requirements, cached: requirements - missing, toWrite,
+    overLimit: Math.max(0, missing - TEACHING_LIMIT),
+    estimatedCost: +(toWrite * EST_COST_PER_ENTRY).toFixed(2),
+    callouts: built.callouts,
+  };
+}
+
+const insert = (db, r) => Number(db.prepare(`
+  INSERT INTO print_reports (family_id, created_by, subject_user_id, kind, title, options, status, progress_total, html, notes, finished_at)
+  VALUES (@family_id, @created_by, @subject_user_id, @kind, @title, @options, @status, @progress_total, @html, @notes, @finished_at)
+`).run(r).lastInsertRowid);
+
+export function createCatalogReport(db, { familyId, createdBy, options }) {
+  const opts = clean(options);
+  const out = renderCatalog(db, opts);
+  return insert(db, {
+    family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'catalog',
+    title: opts.area ? `Catalogue — ${opts.area.replace(/^Discover (the )?/, '')}` : 'Badge catalogue',
+    options: JSON.stringify(opts), status: 'ready', progress_total: 0, html: out.html,
+    notes: JSON.stringify([`${out.badgeCount} badges on ${out.pages} pages (${Math.ceil(out.pages / 2)} sheets, printed both sides).`]),
+    finished_at: new Date().toISOString(),
+  });
+}
+
+/**
+ * A person's pack. Returns the report id straight away. With teaching pages
+ * the writing carries on after this returns — `started` is its promise, for
+ * tests and for nothing else.
+ */
+export function createPackReport(db, { familyId, createdBy, person, options, write }) {
+  const opts = clean(options);
+  const built = buildPacks(db, person.id, opts.taskSetIds);
+  if (!built.packs.size) throw Object.assign(new Error('Nothing to print — no badges or awards are selected.'), { status: 400 });
+  const title = `${person.name}'s badges${opts.includeTeaching ? ' with learning pages' : ''}`;
+  const notes = [...built.callouts];
+
+  if (!opts.includeTeaching) {
+    const out = renderPack(db, person, opts, built);
+    const id = insert(db, {
+      family_id: familyId, created_by: createdBy, subject_user_id: person.id, kind: 'pack', title,
+      options: JSON.stringify(opts), status: 'ready', progress_total: 0, html: out.html,
+      notes: JSON.stringify(notes), finished_at: new Date().toISOString(),
+    });
+    return { id, started: Promise.resolve() };
+  }
+
+  const id = insert(db, {
+    family_id: familyId, created_by: createdBy, subject_user_id: person.id, kind: 'pack', title,
+    options: JSON.stringify(opts), status: 'running', progress_total: 0, html: null,
+    notes: JSON.stringify(notes), finished_at: null,
+  });
+  const progress = db.prepare('UPDATE print_reports SET progress_done = ?, progress_total = ? WHERE id = ?');
+  const badgesById = new Map(loadLibrary(db).badges.map((b) => [b.id, b]));
+  const started = (async () => {
+    try {
+      const res = await ensureTeaching({
+        db, rows: built.rows, badgesById, tone: opts.tone, limit: TEACHING_LIMIT,
+        onProgress: (done, total) => progress.run(done, total, id), ...(write ? { write } : {}),
+      });
+      if (res.total > 0 && res.written === 0) {
+        throw new Error(`None of the ${res.total} learning pages could be written. ${res.lastError || ''}`.trim());
+      }
+      if (res.failed) notes.push(`${res.failed} learning page${res.failed === 1 ? '' : 's'} could not be written and ${res.failed === 1 ? 'is' : 'are'} missing. Generate again to retry — the rest are kept.`);
+      if (res.skipped) notes.push(`${res.skipped} requirement${res.skipped === 1 ? ' has' : 's have'} no learning page yet: one report writes at most ${TEACHING_LIMIT} new pages. Generate again to continue.`);
+      const out = renderPack(db, person, opts, built);
+      db.prepare(`UPDATE print_reports SET status = 'ready', html = ?, notes = ?, finished_at = datetime('now') WHERE id = ?`)
+        .run(out.html, JSON.stringify(notes), id);
+    } catch (e) {
+      db.prepare(`UPDATE print_reports SET status = 'failed', error = ?, finished_at = datetime('now') WHERE id = ?`)
+        .run(String(e.message || e).slice(0, 500), id);
+    }
+  })();
+  return { id, started };
+}

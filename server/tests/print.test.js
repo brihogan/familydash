@@ -1,0 +1,223 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import request from 'supertest';
+import app from '../src/app.js';
+import { seedFamily, db } from './setup.js';
+import { createPackReport } from '../src/services/badgePrint/reports.js';
+import { sanitizeSvg } from '../src/services/badgePrint/svg.js';
+import { sanitizeEntry, textHash, voiceFor } from '../src/services/badgePrint/teaching.js';
+
+// Library tables are not wiped between tests, so every badge gets its own slug.
+let n = 0;
+function seedBadge({ picks = 2 } = {}) {
+  n++;
+  const badge = db.prepare(`
+    INSERT INTO badges (name, slug, category, level_opt_counts, description)
+    VALUES (?, ?, 'Discover the Outdoors', ?, 'All about trees.') RETURNING *
+  `).get(`Trees ${n}`, `trees-${n}`, JSON.stringify({ level1: picks }));
+  db.prepare(`INSERT INTO badge_level_requirements (badge_id, level, sort_order, text, short_text) VALUES (?, 'level1', 0, ?, ?)`)
+    .run(badge.id, 'Be able to name the different parts of a tree.', 'Name the parts of a tree');
+  const opt = db.prepare(`INSERT INTO badge_optional_requirements (badge_id, req_number, text, short_text) VALUES (?, ?, ?, ?) RETURNING id`);
+  const opts = [
+    opt.get(badge.id, 8, 'Visit a tree farm.', null).id,
+    opt.get(badge.id, 9, 'Draw the life cycle of a tree.', 'Draw a tree life cycle').id,
+  ];
+  return { badge, opts };
+}
+const as = (token) => ({ Authorization: `Bearer ${token}` });
+const enroll = (token, kidId, badgeId, selectedOptionalIds) =>
+  request(app).post(`/api/users/${kidId}/badges/enroll`).set(as(token)).send({ badgeId, selectedOptionalIds });
+
+let fam, kid, other;
+beforeEach(() => {
+  db.exec('DELETE FROM print_reports; DELETE FROM badge_teaching;');
+  fam = seedFamily();
+  [kid, other] = fam.kids;
+  db.prepare(`UPDATE users SET badge_level = 'level1', max_active_badges = 5 WHERE family_id = ?`).run(fam.family.id);
+});
+
+describe('what can be printed', () => {
+  it('lists a person\'s badges and says which still need optionals chosen', async () => {
+    const full = seedBadge(), short = seedBadge();
+    expect((await enroll(fam.parentToken, kid.id, full.badge.id, full.opts)).status).toBe(201);
+    expect((await enroll(fam.parentToken, kid.id, short.badge.id, [])).status).toBe(201);
+
+    const res = await request(app).get('/api/print/overview').set(as(fam.parentToken));
+    expect(res.status).toBe(200);
+    const items = res.body.members.find((m) => m.id === kid.id).items;
+    expect(items.map((i) => [i.name, i.unpicked])).toEqual([[full.badge.name, 0], [short.badge.name, 2]]);
+    expect(res.body.areas.every((a) => a.area.startsWith('Discover'))).toBe(true);
+  });
+
+  it('shows a kid only themselves', async () => {
+    const res = await request(app).get('/api/print/overview').set(as(kid.token));
+    expect(res.body.members.map((m) => m.id)).toEqual([kid.id]);
+    expect(res.body.teaching.allowed).toBe(false);
+  });
+});
+
+describe('instant reports', () => {
+  it('prints the catalogue', async () => {
+    seedBadge();
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'catalog' });
+    expect(res.status).toBe(201);
+    expect(res.body.status).toBe('ready');
+    const html = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(html.status).toBe(200);
+    expect(html.text).toContain(`Trees ${n}`);
+    expect(html.text).toContain('Contents');
+  });
+
+  it('prints a person\'s own steps: title in bold, description beneath, and a warning for unpicked optionals', async () => {
+    const { badge, opts } = seedBadge({ picks: 2 });
+    await enroll(fam.parentToken, kid.id, badge.id, [opts[1]]);            // one of two picks made
+    const res = await request(app).post('/api/print/reports').set(as(fam.parentToken))
+      .send({ kind: 'pack', userId: kid.id });
+    expect(res.body.status).toBe('ready');
+    expect(res.body.notes[0]).toMatch(/1 optional still to choose/);
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(fam.parentToken));
+    expect(text).toContain('<p class="ishort">Name the parts of a tree</p>');
+    expect(text).toContain('Be able to name the different parts of a tree.');
+    expect(text).toContain('<p class="ishort">Draw a tree life cycle</p>');
+    expect(text).not.toContain('Visit a tree farm.');                     // not picked, so not on the sheet
+    expect(text).toContain('Not ready to print in full');
+    expect(text).toMatch(/1 optional still to choose — pick it in FamilyDash/);
+  });
+
+  it('prints a short step with no separate title in bold, and leaves a long one as plain text', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const steps = db.prepare(`
+      SELECT s.id FROM task_steps s JOIN task_sets ts ON ts.id = s.task_set_id
+      WHERE ts.badge_id = ? ORDER BY s.id`).all(badge.id);
+    const long = 'Spend an afternoon in the woods with a grown-up and a notebook. '.repeat(3).trim();
+    db.prepare(`UPDATE task_steps SET name = 'Plant a tree.', description = '' WHERE id = ?`).run(steps[0].id);
+    db.prepare(`UPDATE task_steps SET name = ?, description = '' WHERE id = ?`).run(long, steps[1].id);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).toContain('<p class="ishort own">Plant a tree.</p>');
+    expect(text).toContain(`<p class="itxt solo">${long}</p>`);
+  });
+
+  it('keeps printing the steps a person was enrolled with after the library changes', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    db.prepare(`UPDATE badge_level_requirements SET text = 'A completely rewritten requirement.' WHERE badge_id = ?`).run(badge.id);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).toContain('Be able to name the different parts of a tree.');
+    expect(text).not.toContain('A completely rewritten requirement.');
+  });
+
+  it('ticks the steps already completed', async () => {
+    const { badge, opts } = seedBadge();
+    const { body } = await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const step = db.prepare('SELECT id FROM task_steps WHERE task_set_id = ? ORDER BY sort_order LIMIT 1').get(body.taskSetId);
+    db.prepare(`INSERT INTO task_step_completions (task_step_id, task_set_id, user_id, instance) VALUES (?, ?, ?, 1)`)
+      .run(step.id, body.taskSetId, kid.id);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect((text.match(/class="box done"/g) || []).length).toBe(1);
+  });
+});
+
+describe('who may print what', () => {
+  it('stops a kid printing a sibling\'s badges or reading their report', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, other.id, badge.id, opts);
+    expect((await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: other.id })).status).toBe(403);
+    const made = await request(app).post('/api/print/reports').set(as(fam.parentToken)).send({ kind: 'pack', userId: other.id });
+    expect((await request(app).get(`/api/print/reports/${made.body.id}/html`).set(as(kid.token))).status).toBe(404);
+  });
+
+  it('keeps another family out entirely', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const made = await request(app).post('/api/print/reports').set(as(fam.parentToken)).send({ kind: 'pack', userId: kid.id });
+    const strangers = seedFamily({ familyName: 'Others', kidNames: ['Zed'] });
+    expect((await request(app).get(`/api/print/reports/${made.body.id}`).set(as(strangers.parentToken))).status).toBe(404);
+    expect((await request(app).post('/api/print/reports').set(as(strangers.parentToken)).send({ kind: 'pack', userId: kid.id })).status).toBe(404);
+  });
+
+  it('refuses learning pages to a kid, and to a family without AI access', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const ask = (token) => request(app).post('/api/print/reports').set(as(token))
+      .send({ kind: 'pack', userId: kid.id, options: { includeTeaching: true } });
+    expect((await ask(kid.token)).status).toBe(403);
+    db.prepare('UPDATE families SET ai_tutor_access = 0 WHERE id = ?').run(fam.family.id);
+    const res = await ask(fam.parentToken);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/not switched on/);
+  });
+});
+
+describe('learning pages', () => {
+  const entry = (title) => ({
+    kind: 'learn', eyebrow: 'Learn about it', title,
+    body: ['Hi {{name}}. A tree has roots, a trunk, branches and leaves.'],
+    figures: [{ caption: 'Parts of a tree', svg: "<svg viewBox='0 0 10 10'><script>alert(1)</script><circle cx='5' cy='5' r='4' onclick='x()'/></svg>" }],
+    asides: [{ after: 0, pose: 'shrug', text: "I'm {{guide}}. Roots are just upside-down branches." }],
+  });
+
+  it('writes each requirement once, shows progress, and reuses the cache next time', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const person = { id: kid.id, name: kid.name };
+    const calls = [];
+    const write = async (req) => { calls.push(req.text); return entry(`About: ${req.text.slice(0, 20)}`); };
+    const options = { includeTeaching: true, guide: 'doodle', style: 'textbook', tone: 'dry' };
+
+    const first = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person, options, write });
+    expect(db.prepare('SELECT status FROM print_reports WHERE id = ?').get(first.id).status).toBe('running');
+    await first.started;
+    const row = db.prepare('SELECT * FROM print_reports WHERE id = ?').get(first.id);
+    expect(row.status).toBe('ready');
+    expect([row.progress_done, row.progress_total]).toEqual([3, 3]);
+    expect(calls).toHaveLength(3);
+    expect(row.html).toContain('Learning pages');
+    expect(row.html).toContain(`Hi ${kid.name}. A tree has roots`);            // {{name}} filled at print time
+    expect(row.html).toContain("I'm Gus.");                                    // the guide named itself
+    expect(row.html).not.toContain('<script>');                               // the model's SVG was cleaned
+    expect(row.html).not.toContain('onclick');
+    expect(row.html).toContain("<circle cx='5' cy='5' r='4'/>");
+
+    const second = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person, options, write });
+    await second.started;
+    expect(calls).toHaveLength(3);                                            // nothing written twice
+    expect(db.prepare('SELECT COUNT(*) AS c FROM badge_teaching').get().c).toBe(3);
+  });
+
+  it('keys the cache on the requirement text and the reading voice', () => {
+    expect(textHash('Visit a tree farm.')).toBe(textHash('visit a  tree farm'));
+    expect(textHash('Visit a tree farm.')).not.toBe(textHash('Visit a tree nursery.'));
+    expect(voiceFor('level1', 'dry')).toBe('early+dry');
+    expect(voiceFor('level5', 'nonsense')).toBe('adult+plain');
+  });
+
+  it('reports failure instead of printing an empty pack', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const write = async () => { throw new Error('credit balance is too low'); };
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id,
+      person: { id: kid.id, name: kid.name }, options: { includeTeaching: true }, write });
+    await r.started;
+    const row = db.prepare('SELECT status, error FROM print_reports WHERE id = ?').get(r.id);
+    expect(row.status).toBe('failed');
+    expect(row.error).toMatch(/credit balance is too low/);
+  });
+});
+
+describe('what the model may put on a page', () => {
+  it('reduces SVG to plain drawing', () => {
+    expect(sanitizeSvg("<svg viewBox='0 0 4 4' onload='x()'><a href='javascript:1'><text>hi</text></a><image href='http://x/y.png'/><rect x='0' y='0' width='4' height='4' fill='url(#g)' stroke='#000'/></svg>"))
+      .toBe("<svg viewBox='0 0 4 4'><rect x='0' y='0' width='4' height='4' stroke='#000'/></svg>");
+    expect(sanitizeSvg('<div>not a drawing</div>')).toBe('');
+    expect(sanitizeSvg('<svg><circle r="1"/></svg>')).toBe('');              // no viewBox, cannot be laid out
+  });
+  it('drops an entry with nothing to say', () => {
+    expect(sanitizeEntry({ kind: 'learn', title: '', body: [] })).toEqual({ kind: 'none' });
+    expect(sanitizeEntry({ kind: 'none' })).toEqual({ kind: 'none' });
+    expect(sanitizeEntry({ kind: 'weird', title: 'T', body: ['x'], asides: [{ pose: 'dance', text: 'hi' }] }))
+      .toMatchObject({ kind: 'learn', asides: [{ pose: 'point', after: 99, text: 'hi' }] });
+  });
+});

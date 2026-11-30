@@ -1,4 +1,118 @@
-# Production Deployment — Badge Library Overhaul (commit 76bfdb7)
+# Production Deployment — Badge library refresh + printing (2026-11-30)
+
+What ships: the 30 Nov 2026 edition of the badge library (875 badges, 29 of
+them new and switched off), a fixed library importer that keeps kids' optional
+picks, migrations v100 (Woodworking repair) and v101 (print tables), and the
+new **Print** page (catalogue, badge and award sheets, learning pages).
+
+Order matters. **Rebuild before importing** — the importer in the old image
+unlinks kids' optional picks; the new one restores them.
+
+Run on miniserver, in `~/familydash`.
+
+## 1. Pull
+
+```bash
+cd ~/familydash
+```
+
+```bash
+git pull origin main
+```
+
+## 2. Back up the database (before anything changes)
+
+```bash
+docker compose exec -w /app/server app node -e "import('better-sqlite3').then(async ({default:D})=>{const db=new D('/data/family.db');await db.backup('/data/family.db.bak-pre-refresh-20261130');console.log('backed up');})"
+```
+
+## 3. Rebuild and start (code is baked into the image; a pull alone changes nothing)
+
+```bash
+docker compose up -d --build app
+```
+
+```bash
+docker compose logs --tail 60 app | grep -i -E "migration|error"
+```
+
+Expect migrations up to v101 and no errors.
+
+## 4. Copy the new library into the container
+
+The image holds only `server/`, and a rebuilt container starts without
+`/app/seed`, so this has to come after step 3.
+
+```bash
+docker compose exec app mkdir -p /app/seed
+```
+
+```bash
+docker compose cp seed/badge-library.json app:/app/seed/badge-library.json
+```
+
+## 5. Rehearse the import, read it, then run it
+
+```bash
+docker compose exec -w /app/server app node scripts/importBadgeLibrary.js --dry-run
+```
+
+The rehearsal changes nothing. It lists badges in progress whose number of
+optionals rises, and any kid who would lose two or more pick links. Badges
+already in progress keep the steps they were started with. If it lists kids
+losing links, stop and look before going on.
+
+```bash
+docker compose exec -w /app/server app node scripts/importBadgeLibrary.js
+```
+
+Expect 875 badges in the summary.
+
+```bash
+docker compose restart app
+```
+
+## 6. Check
+
+- Badge Library → Woodworking has no "Do Eagle requirements" lines.
+- Settings → Print → "Make the catalogue" opens a catalogue with contents and
+  an A–Z index.
+- Pick a kid on the Print page and print their sheets.
+
+## Optional follow-ups
+
+- **Learning pages** use the Anthropic key already in `docker-compose.yml`
+  and need the family's *AI tutor* switch on (super admin page). About
+  6 cents a step the first time, free afterwards. Tunables, if ever wanted:
+  `TEACHING_MODEL` (default `claude-opus-5-5`) and `TEACHING_MAX_PER_REPORT`
+  (default 60).
+- **New badges** arrive switched off with no art or short titles. Turn each on
+  in Badge Library when it is ready.
+- **Tutor hints for reworded steps** (spends the API key):
+
+  ```bash
+  docker compose exec -w /app/server app node scripts/classifyBadgeSteps.js
+  ```
+
+## If something goes wrong
+
+Stop the app, put the backup back, start it again:
+
+```bash
+docker compose stop app
+```
+
+```bash
+docker compose run --rm app sh -c "cp /data/family.db.bak-pre-refresh-20261130 /data/family.db && rm -f /data/family.db-wal /data/family.db-shm"
+```
+
+```bash
+docker compose up -d app
+```
+
+---
+
+# Earlier deploy — Badge Library Overhaul (commit 76bfdb7)
 
 This deploys the May-25 work to `dash.straychips.com` (miniserver). The
 moving parts are: schema migrations (v72-v74), 233 new badge images, an

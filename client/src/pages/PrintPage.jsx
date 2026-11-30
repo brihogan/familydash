@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
+import { printApi } from '../api/print.api.js';
+import { BADGE_LEVELS } from '../constants/badgeLevels.js';
+
+const PAPER = { a5: 'A5', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
+const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
+const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid' };
+const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
+const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
+const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain' };
+
+// How a person likes their pages is a convenience kept on this device; the
+// page works the same if it cannot be read or written.
+const loadPrefs = (userId) => {
+  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(`fd.print.prefs.${userId}`) || '{}') }; }
+  catch { return { ...DEFAULT_PREFS }; }
+};
+const savePrefs = (userId, prefs) => {
+  try { localStorage.setItem(`fd.print.prefs.${userId}`, JSON.stringify(prefs)); } catch { /* private window */ }
+};
+
+const card = 'p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800';
+const field = 'text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-brand-400 outline-none';
+const primary = 'px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed';
+const label = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1';
+const shortLevel = (k) => (BADGE_LEVELS[k]?.label || k || '').split(' · ')[0];
+
+function Select({ value, onChange, options, className = '' }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={`${field} ${className}`}>
+      {Object.entries(options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+    </select>
+  );
+}
+
+function BadgeThumb({ file, isAward }) {
+  const [bad, setBad] = useState(false);
+  if (!file || bad) {
+    return <span className="w-9 h-9 shrink-0 rounded-full bg-amber-50 dark:bg-gray-700 flex items-center justify-center text-base">{isAward ? '🏆' : '🏅'}</span>;
+  }
+  return <img src={`/api/uploads/badges/${file}`} alt="" onError={() => setBad(true)} className="w-9 h-9 shrink-0 rounded-full object-cover" />;
+}
+
+export default function PrintPage() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [overview, setOverview] = useState(null);
+  const [reports, setReports] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+
+  // catalogue
+  const [area, setArea] = useState('');
+  const [paper, setPaper] = useState('a5');
+
+  // a person's pack
+  const [personId, setPersonId] = useState(null);
+  const [chosen, setChosen] = useState(new Set());
+  const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const [estimate, setEstimate] = useState(null);
+
+  const say = (e, fallback) => setError(e?.response?.data?.error || fallback);
+
+  const refreshReports = useCallback(() => printApi.list().then(setReports).catch(() => {}), []);
+
+  useEffect(() => {
+    printApi.overview().then((o) => {
+      setOverview(o);
+      const wanted = Number(params.get('for'));
+      const first = o.members.find((m) => m.id === wanted) || o.members.find((m) => m.items.length) || o.members[0];
+      if (first) setPersonId(first.id);
+    }).catch((e) => say(e, 'Could not load the print page.'));
+    refreshReports();
+  }, [params, refreshReports]);
+
+  const person = useMemo(() => overview?.members.find((m) => m.id === personId) || null, [overview, personId]);
+
+  // Pick up a person's saved preferences and tick everything they still have to do.
+  useEffect(() => {
+    if (!person) return;
+    setPrefs(loadPrefs(person.id));
+    setChosen(new Set(person.items.filter((i) => !i.done).map((i) => i.taskSetId)));
+  }, [person]);
+
+  const setPref = (patch) => setPrefs((p) => {
+    const next = { ...p, ...patch };
+    if (person) savePrefs(person.id, next);
+    return next;
+  });
+
+  const options = useMemo(() => ({
+    paper, taskSetIds: [...chosen], lines: Number(prefs.lines),
+    includeTeaching: !!prefs.includeTeaching && !!overview?.teaching.allowed,
+    tone: prefs.tone, guide: prefs.guide, style: prefs.style,
+    guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
+  }), [paper, chosen, prefs, overview]);
+
+  // What the learning pages would need written — asked before anyone commits.
+  useEffect(() => {
+    setEstimate(null);
+    if (!person || !options.includeTeaching || chosen.size === 0) return undefined;
+    let live = true;
+    const t = setTimeout(() => {
+      printApi.estimate(person.id, options).then((e) => { if (live) setEstimate(e); }).catch(() => {});
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [person, options, chosen]);
+
+  // While something is being written, keep its progress moving.
+  const running = reports.some((r) => r.status === 'running' || r.status === 'queued');
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (!running) {
+      if (wasRunning.current) printApi.overview().then(setOverview).catch(() => {});
+      wasRunning.current = false;
+      return undefined;
+    }
+    wasRunning.current = true;
+    const t = setInterval(refreshReports, 2500);
+    return () => clearInterval(t);
+  }, [running, refreshReports]);
+
+  const makeCatalog = async () => {
+    setBusy('catalog'); setError('');
+    try {
+      const r = await printApi.create({ kind: 'catalog', options: { paper, area: area || undefined } });
+      navigate(`/print/report/${r.id}`);
+    } catch (e) { say(e, 'Could not make the catalogue.'); } finally { setBusy(''); }
+  };
+
+  const makePack = async () => {
+    if (!person) return;
+    setBusy('pack'); setError('');
+    try {
+      const r = await printApi.create({ kind: 'pack', userId: person.id, options });
+      if (r.status === 'ready') navigate(`/print/report/${r.id}`);
+      else refreshReports();
+    } catch (e) { say(e, 'Could not make that report.'); } finally { setBusy(''); }
+  };
+
+  const remove = async (id) => {
+    try { await printApi.remove(id); refreshReports(); } catch (e) { say(e, 'Could not delete that report.'); }
+  };
+
+  const toggle = (id) => setChosen((s) => {
+    const next = new Set(s);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  if (!overview) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4">Print</h1>
+        {error ? <p className="text-sm text-red-500">{error}</p> : <div className="h-40 rounded-2xl bg-gray-100 dark:bg-gray-800 animate-pulse" />}
+      </div>
+    );
+  }
+
+  const picked = person ? person.items.filter((i) => chosen.has(i.taskSetId)) : [];
+  const incomplete = picked.filter((i) => i.unpicked > 0);
+  const teaching = overview.teaching;
+
+  return (
+    <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
+      <div>
+        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">Print</h1>
+        <p className="text-sm text-gray-500 dark:text-gray-400">A catalogue to browse, or working sheets for the badges someone has chosen.</p>
+      </div>
+
+      {error && <p className="text-sm text-red-500">{error}</p>}
+
+      {/* ── catalogue ── */}
+      <section className={card}>
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
+          <FontAwesomeIcon icon={faBookOpen} className="mr-2 text-brand-500" />Badge catalogue
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+          Six badges to a page with their descriptions, a contents page by Area of Discovery, and an A–Z index at the back.
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <span className={label}>Which badges</span>
+            <select value={area} onChange={(e) => setArea(e.target.value)} className={field}>
+              <option value="">Every Area — one book</option>
+              {overview.areas.map((a) => (
+                <option key={a.area} value={a.area}>{a.area.replace(/^Discover (the )?/, '')} only ({a.badges})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <span className={label}>Paper</span>
+            <Select value={paper} onChange={setPaper} options={PAPER} />
+          </div>
+          <button onClick={makeCatalog} disabled={busy === 'catalog'} className={primary}>
+            <FontAwesomeIcon icon={faPrint} className="mr-2" />{busy === 'catalog' ? 'Laying it out…' : 'Make the catalogue'}
+          </button>
+        </div>
+      </section>
+
+      {/* ── one person's badges and awards ── */}
+      <section className={card}>
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
+          <FontAwesomeIcon icon={faPrint} className="mr-2 text-brand-500" />Someone’s badges and awards
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-4">
+          A sheet for each badge with its steps, a box to tick and room to write, and a page for each award.
+        </p>
+
+        {overview.members.length > 1 && (
+          <div className="flex flex-wrap gap-1.5 mb-4">
+            {overview.members.map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setPersonId(m.id)}
+                className={`text-sm px-3 py-1.5 rounded-full border transition-colors ${
+                  m.id === personId
+                    ? 'bg-brand-500 text-white border-brand-500'
+                    : 'border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:border-brand-400'
+                }`}
+              >
+                {m.name}{m.items.length ? ` · ${m.items.length}` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {!person || person.items.length === 0 ? (
+          <p className="text-sm text-gray-500 dark:text-gray-400">
+            {person ? `${person.name} hasn’t chosen any badges or awards yet.` : 'Nobody has chosen any badges yet.'}
+          </p>
+        ) : (
+          <>
+            <ul className="divide-y divide-gray-100 dark:divide-gray-700 mb-4">
+              {person.items.map((i) => (
+                <li key={i.taskSetId}>
+                  <label className="flex items-center gap-3 py-2 cursor-pointer">
+                    <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
+                    <BadgeThumb file={i.imageFile} isAward={i.isAward} />
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{i.name}</span>
+                      <span className="block text-xs text-gray-400 dark:text-gray-500">
+                        {i.isAward ? 'Award' : 'Badge'} · {shortLevel(i.level)}
+                        {i.done ? ' · finished' : i.stepCount ? ` · ${i.completedCount} of ${i.stepCount} done` : ''}
+                      </span>
+                    </span>
+                    {i.unpicked > 0 && (
+                      <span className="shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300">
+                        {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
+                      </span>
+                    )}
+                  </label>
+                </li>
+              ))}
+            </ul>
+
+            {incomplete.length > 0 && (
+              <div className="mb-4 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-300">
+                <p className="font-semibold mb-1">
+                  <FontAwesomeIcon icon={faTriangleExclamation} className="mr-2" />
+                  {incomplete.length === 1 ? 'One sheet' : `${incomplete.length} sheets`} will print with rows missing
+                </p>
+                <p className="text-xs mb-2">
+                  {person.name} still has optionals to choose on {incomplete.map((i) => i.name).join(', ')}. A sheet only shows the optionals already picked — choose them first, then print.
+                </p>
+                <button onClick={() => navigate(`/tasks/${person.id}`)} className="text-xs font-semibold underline">
+                  Go to {person.name}’s badges
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-end gap-3 mb-4">
+              <div>
+                <span className={label}>Writing lines under each step</span>
+                <Select value={String(prefs.lines)} onChange={(v) => setPref({ lines: Number(v) })}
+                  options={{ 0: 'None', 1: '1 line', 2: '2 lines', 3: '3 lines', 4: '4 lines' }} />
+              </div>
+              <div>
+                <span className={label}>Paper</span>
+                <Select value={paper} onChange={setPaper} options={PAPER} />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
+              <label className={`flex items-start gap-3 ${teaching.allowed ? 'cursor-pointer' : 'opacity-60'}`}>
+                <input
+                  type="checkbox"
+                  className="accent-brand-500 w-4 h-4 mt-0.5"
+                  disabled={!teaching.allowed}
+                  checked={!!prefs.includeTeaching && teaching.allowed}
+                  onChange={(e) => setPref({ includeTeaching: e.target.checked })}
+                />
+                <span>
+                  <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">
+                    <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-2 text-brand-500" />Add learning pages
+                  </span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400">
+                    {teaching.allowed
+                      ? 'Pages after each sheet that explain the ideas behind its steps, written for the level the badge was started at. These take a few minutes the first time and are kept after that.'
+                      : teaching.reason}
+                  </span>
+                </span>
+              </label>
+
+              {options.includeTeaching && (
+                <div className="mt-3 pl-7 space-y-3">
+                  <div className="flex flex-wrap gap-3">
+                    <div><span className={label}>Voice</span><Select value={prefs.tone} onChange={(v) => setPref({ tone: v })} options={TONE} /></div>
+                    <div><span className={label}>Look</span><Select value={prefs.style} onChange={(v) => setPref({ style: v })} options={STYLE} /></div>
+                    <div><span className={label}>Guide</span><Select value={prefs.guide} onChange={(v) => setPref({ guide: v })} options={GUIDE} /></div>
+                    {prefs.guide !== 'none' && (
+                      <div>
+                        <span className={label}>Guide’s name</span>
+                        <input value={prefs.guideName} maxLength={30} placeholder={GUIDE_DEFAULT_NAME[prefs.guide]}
+                          onChange={(e) => setPref({ guideName: e.target.value })} className={`${field} w-28`} />
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {!estimate ? 'Working out what needs writing…'
+                      : estimate.toWrite === 0
+                        ? `All ${estimate.requirements} steps already have a learning page in this voice — this will be ready straight away.`
+                        : <>
+                            {estimate.requirements} steps: {estimate.cached} already written, <b>{estimate.toWrite} to write</b> —
+                            about ${estimate.estimatedCost.toFixed(2)} of AI use and {Math.max(1, Math.round(estimate.toWrite / 6))}–{Math.max(2, Math.round(estimate.toWrite / 3))} minutes.
+                            {estimate.overLimit > 0 && ` A report writes at most ${teaching.limitPerReport} at a time; generate again afterwards for the other ${estimate.overLimit}.`}
+                          </>}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <button onClick={makePack} disabled={busy === 'pack' || chosen.size === 0 || (options.includeTeaching && running)} className={primary}>
+              <FontAwesomeIcon icon={options.includeTeaching ? faWandMagicSparkles : faPrint} className="mr-2" />
+              {busy === 'pack' ? 'Working…'
+                : options.includeTeaching ? `Generate ${person.name}’s report`
+                : `Print ${chosen.size} sheet${chosen.size === 1 ? '' : 's'}`}
+            </button>
+            {options.includeTeaching && running && (
+              <span className="ml-3 text-xs text-gray-500 dark:text-gray-400">One report is being written — it has to finish first.</span>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* ── reports ── */}
+      {reports.length > 0 && (
+        <section className={card}>
+          <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-3">Reports</h2>
+          <ul className="space-y-2">
+            {reports.map((r) => {
+              const pct = r.progressTotal ? Math.round((100 * r.progressDone) / r.progressTotal) : 0;
+              return (
+                <li key={r.id} className="p-3 rounded-xl border border-gray-200 dark:border-gray-700">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.title}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">
+                        {new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}
+                      </p>
+                    </div>
+                    {r.status === 'ready' && (
+                      <button onClick={() => navigate(`/print/report/${r.id}`)} className={primary}>Open</button>
+                    )}
+                    {r.status !== 'running' && r.status !== 'queued' && (
+                      <button onClick={() => remove(r.id)} title="Delete" aria-label="Delete report"
+                        className="px-2 py-2 text-gray-400 hover:text-red-500">
+                        <FontAwesomeIcon icon={faTrashCan} />
+                      </button>
+                    )}
+                  </div>
+                  {(r.status === 'running' || r.status === 'queued') && (
+                    <div className="mt-2">
+                      <div className="h-2 rounded-full bg-gray-100 dark:bg-gray-700 overflow-hidden">
+                        <div className="h-full bg-brand-500 transition-all" style={{ width: `${Math.max(4, pct)}%` }} />
+                      </div>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {r.progressTotal
+                          ? `Writing learning pages — ${r.progressDone} of ${r.progressTotal}. You can leave this page; it carries on.`
+                          : 'Getting started…'}
+                      </p>
+                    </div>
+                  )}
+                  {r.status === 'failed' && <p className="mt-2 text-xs text-red-500">{r.error || 'This report could not be made.'}</p>}
+                  {r.status === 'ready' && r.notes.length > 0 && (
+                    <ul className="mt-2 text-xs text-amber-700 dark:text-amber-300 space-y-0.5">
+                      {r.notes.map((n, i) => <li key={i}>{n}</li>)}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

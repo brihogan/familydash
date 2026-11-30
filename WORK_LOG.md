@@ -1,6 +1,479 @@
 # Work Log
 
+## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
+
+### 2026-11-30 — Bold short steps; Print button on the badges page
+
+On printed sheets a step with no separate title now prints bold when it is
+short (140 characters or fewer), matching the titled steps; longer ones stay
+plain. `/tasks/:userId` has a Print button top right that opens the Print page
+with that person chosen. Committed and pushed.
+
+### 2026-11-30 — Print page: catalogue, sheets, learning pages; deploy notes
+
+New `/print` page (Settings → Print, and a button on Badge Library): the 6-up
+catalogue with contents and index, a person's badge and award sheets (badges
+with optionals still to choose are called out), and an "Add learning pages"
+tick that runs as a background report with progress and is cached per step.
+Renderer moved to `server/src/services/badgePrint/`; migration v101; local DB
+imported with the new library. Server update steps are at the top of
+`PROD_DEPLOY.md`. Tested one real generation (Ellie, Horses, 5 steps).
+
+### 2026-11-30 — The new edition is written to the seed
+
+`applyBadgeSnapshot.js --write` run for real. seed/badge-library.json now holds
+the 2026-11-30 edition: 875 badges (846 + 29 new, the new ones switched off),
+6,032 required rows, 14,207 optional rows. ../CuriosityUntamed/badges.json is
+in step (860 entries, including Woodworking, which it still had in the old
+edition). Backups: out/badge-refresh/seed-before-refresh.json and
+../CuriosityUntamed/badges.before-refresh-2026-11-30.json (that folder is not
+a git repo, so the copy is its only undo).
+
+823 updated, 2 kept, 4 skipped (Drivers Training, Etiquette, Annual SWAPS
+Event, Art in Nature), Strawberry Shortcake switched off (Holidays (General)
+already was). The two "renames" were the same page at two addresses with
+identical content — now reported as `duplicate` and ignored; a rename only
+happens when our own address stops serving the badge.
+
+Verified:
+- Re-diff of the written seed against the same snapshot: 854 unchanged (was 2);
+  the remainder is exactly the skips, 404s, unreadables and duplicates.
+- A second `--write` changes nothing (same hash) — idempotent.
+- Integrity: ids unique, every row has a badge, counts match metadata, awards
+  byte-identical, existing badges keep id/slug/name/description/image/emoji.
+- Imported into a COPY of data/family.db with the real importer: clean, 822
+  active. auditBadgeLibrary before → after: EMPTY_OPT_POOL 7→0, MISSING_LEVEL
+  21→0, NO_STARRED_LVL5 3→0, TRUNCATED_TEXT 379→286, SHORT_OPT_POOL 1→1 (Torah
+  Study asks for 7 optionals, has 6). Zero rows open with a cross-reference;
+  the 29 swallowed "Third Party Resources" blocks are gone.
+- Tests: 134 passing.
+
+NOT done: the local DB and prod are untouched. Prod must get the NEW importer
+(image rebuild) before any import — the old one unlinks kids' picks.
+Follow-ups the refresh created: 6,778 rows need classifyBadgeSteps.js; ~13,000
+rows have no short_text; 29 new badges need art, descriptions and titles;
+teaching pages are orphaned (Astronomy 2/6 keys, Horses 1/3 — and Astronomy's
+vocabulary requirement no longer exists), so Daniel's and Ellie's printed
+sheets are out of date until the cache is rekeyed by text.
+
+### 2026-11-30 — Refresh step 3: the apply step (built, NOT yet run for real)
+
+Brian's decision: badges already in progress keep the steps they were created
+with.
+
+`node server/scripts/applyBadgeSnapshot.js` — dry run by default, `--write` to
+rewrite seed/badge-library.json (and keep ../CuriosityUntamed/badges.json in
+step). It rewrites the library SNAPSHOT, not a DB; the seed then goes through
+importBadgeLibrary.js as usual. Dry run on raw-2026-11-30: update 821, rename 2
+(College (specific), Miniatures — same name, new address), keep 2, skip 4
+(Drivers Training + Etiquette need a level split chosen; Annual SWAPS Event +
+Art in Nature have no requirements on the page), deactivate 2 (404s), add 29
+new badges switched OFF until they have art/description/titles. Required rows
+7,243 → 6,032, optional 12,371 → 14,207. Step titles carried over where text
+is unchanged or reworded: 9,155 → 7,171, so ~13,000 rows will have no
+short_text. 41 badges see a pick count rise at some level.
+
+Bugs found in importBadgeLibrary.js (pre-existing, both fixed + tested):
+- task_steps.badge_opt_req_id is ON DELETE SET NULL, and the importer deletes
+  every optional row first. So every kid's pick link was blanked before the
+  remap ran — it has printed "Remapped 0" on every import. Only a name-matching
+  repair saved any, and it cannot match a step named by its short title. The
+  app counts all unlinked picks on a badge as ONE, so kids were being asked to
+  pick again. Now: links are read before the delete and restored by step id,
+  following unchanged text, a level-pool change, or a rewording (`was`).
+- ai_mode / ai_opener / ai_classified_at (set on all 19,624 rows locally) are
+  not in the snapshot, so every import blanked the tutor classification. Now
+  kept on rows whose text is unchanged.
+- New `--dry-run`: does the whole import in a transaction, reports badges in
+  progress whose pick count would rise and kids who would lose two or more
+  links, then rolls back. Run it on prod before the real import.
+
+Verified by pushing a trial apply through the real importer on a copy of
+data/family.db with pretend enrollments: unchanged / pooled / reworded picks
+stay linked, a dropped one keeps its step unlinked, required steps untouched.
+Tests: 134 passing.
+
+Still open: a pick on an optional the new edition DROPPED cannot be re-linked;
+two or more on one badge and that kid is asked to choose again. The dry run
+names them. Teaching-page cache keys are positional and will need rekeying
+after the apply.
+
+### 2026-11-30 — Full diff against the finished snapshot
+
+Brian's snapshot finished 11:20: 859 of 862 pages in
+`CuriosityUntamed/raw-2026-11-30/`. Two 404s (Holidays (General), Strawberry
+Shortcake — retired) and one network failure (Gods and Goddesses (Specific) —
+NOT gone; re-run the snapshot, it only fetches what is missing).
+
+`node server/scripts/diffBadgeSnapshot.js` over all of it, 831 badges held:
+unchanged 2 (Woodworking, Fire Building) · boilerplate-only 172 · edited 31 ·
+changed 348 · restructured 273 · gone 3 · unreadable 2 · new 31. Rows: 1,065
+edited, 3,857 added, 2,563 removed, 191 moved. Layouts: 854 range, 2
+unstructured (Drivers Training, Etiquette), 1 do-all.
+
+Of the 273 restructured, 173 changed only their pick counts (121 only
+Preschool 2→1); 100 badges had rows actually move level. 123 badges have 20+
+rows added/removed — effectively rewritten. 314 of the changed/restructured
+have 4 or fewer.
+
+Parser hardening found by the full run:
+- Numbering that goes BACKWARDS is not a new requirement. Kindness and
+  Friendship carry the new edition (#1-29) with the old edition's #7-31 still
+  pasted beneath; Cooking for Special Diets renumbers a sub-list. Runs of 2+
+  such rows are set aside (`setAside`) with a warning, not added to the badge.
+- A lone out-of-sequence row ("14, 1, 15" on Firearms) is kept as a
+  requirement — it is a real one with a mistyped number.
+- Required numbers resolve to the FIRST row with that number.
+Tests: 120 passing.
+
+Known rough edges for the apply step: badge names from parseBadgeHtml are not
+entity-decoded ("Crocodile &amp; Alligator"); of the 31 new, `miniatures-badge`
+is a rename of our `miniatures` and `college-speci` probably of our ligature
+slug.
+
+### 2026-11-30 — Refresh step 2: the diff report
+
+`node server/scripts/diffBadgeSnapshot.js` — read-only. Parses every page in
+the newest `CuriosityUntamed/raw-YYYY-MM-DD/` with the current parser, reduces
+both sides to what importBadges.js stores (lib/badgeDiff.js), and writes
+`out/badge-refresh/diff-<snapshot>.md` (to read) and `.json` (for the apply
+step). Statuses: unchanged / boilerplate (only the site-wide "Teach someone…"
+rewording) / edited / changed / restructured / new / gone / unreadable, plus
+"needs a decision" for pages with no Instructions block. Reworded rows are
+paired by bigram similarity (>= 0.6; checked against real data — pairs scoring
+0.3–0.6 are genuinely different requirements).
+
+Fixes found while building it:
+- parseBadgeHtml dropped the parser's layout / warnings / unassigned fields.
+- stripLevelRef now takes "Complete Level 1 requirements 1 and 2." (72 rows in
+  badges.json) and leaves "…requirements 1 & 2 except color 10 pictures" alone.
+- A "Third Party Resources" block after the list was being folded into the last
+  requirement's text; the flat parser now keeps it aside as `resources`.
+
+Sanity run on the old 217-page cache: 164 unchanged. The other 52 are real —
+in the sampled cases badges.json agrees with the page and the LIBRARY differs,
+i.e. badges.json was repaired after the DB was last imported.
+
+First 100 pages of Brian's live snapshot (still running): 0 unchanged, 14
+boilerplate-only, 8 edited, 36 changed, 38 restructured, 2 new, 2 unreadable;
+157 rows edited, 484 added, 352 removed. CU has rewritten most of the site, so
+this refresh is closer to a new edition than an update. Parser warnings caught
+three real site errors (Advanced Baking starts at #4; Amish and Antiques each
+number a requirement twice).
+
+Tests: 117 passing. goals.test.js "pending transfers" failed once under disk
+load (a 7.8s run against the 10s limit) and passed on three re-runs — flaky,
+unrelated to this work.
+
+Not built: the apply step. Open decision for it: what happens to in-progress
+enrollments when nearly every badge has changed.
+
+### 2026-11-30 — Refresh step 1: parser reads the new site layout
+
+parseScrapedTexts.js now reads CU's flat layout, in three variants:
+- range — "Complete requirements #1-5 and choose four more. (Nine total)".
+  Each level gets only the rows that FIRST become required there, so
+  importBadges.js keeps working unchanged (it stores per-level deltas and
+  derives picks as totalRequired − starredCount). Everything past the ladder is
+  the shared optional pool. Warns when the page's stated total doesn't add up.
+- all — "Do all requirements listed below"; levels the badge isn't offered at
+  are read from the prose note ("not offered to Preschool and Level 1").
+- unstructured — a numbered list with no Instructions block (Etiquette). Rows
+  come back unassigned with a warning rather than a guessed level split.
+After the first numbered row nothing is a section header, so inline notes like
+"Level 2: What training do you need?" stay inside their requirement.
+
+stripLevelRef hoisted to server/scripts/lib/ (the two private copies had
+drifted) and extended: the LIVE site still carries "Do Level 1 #2. Where
+does…" in U.S. Government #4, plus level nicknames ("Do Eagle requirements…").
+
+scrapeCuBadges.js gained --mode=snapshot: fetch every badge page (862 targets)
+into CuriosityUntamed/raw-YYYY-MM-DD/ and nothing else. Resumable; stops after
+three unauthorised pages in a row.
+
+Verified: 19 new tests (99 total passing); old vs new parser give identical
+output on all 217 cached old-layout pages; the scraper's HTML extraction was
+run in-browser against two live new-layout pages and yields clean lines.
+Not yet built: the edition-aware diff report, and the apply step.
+
+Known limit of our data model, not the parser: CU lets a kid use any
+higher-level requirement as an optional. We only offer the pool past #7.
+
+### 2026-11-30 — Review, refresh plan, award sheets
+
+**Correction to the three entries below.** `../CuriosityUntamed/badges.json`
+(scraped 2026-03-04) holds Woodworking in CU's OLD layout: per-level sections,
+starred requirements, text like "Do Preschool requirements 1 & 2. Find ten
+things…". So our data was never invented or mangled — it was the previous
+edition, captured correctly by parseScrapedTexts.js + importBadges.js. CU has
+since moved the site to a new layout (one flat list, "Complete requirements
+#1-N and choose K more", no stars) and rewrote some badges while doing it.
+Migration v100's comment now says this. The fix itself stands: it installs the
+current edition.
+
+Review fixes:
+- seed/badge-library.json patch rebuilt in place — the earlier one re-sorted
+  the whole file (9,238-line diff); now 170 lines.
+- Server tests: 80/80.
+- Open, not fixed: teaching-cache keys are positional (sort_order /
+  req_number) and will break on any refresh — should key on a text hash.
+  Award task lists are cumulative AND each level opens with "Complete all
+  <previous level> requirements", so that line is redundant in app and print.
+  short_text exists on only 56% of required and 41% of optional rows, and no
+  script in the repo generates it.
+
+Sitemap audit (public, no login): 868 slugs on the site vs 831 here. 42 not in
+ours — 11 are certificate pages, so ~30 real new badges. 5 of ours are gone
+or renamed.
+
+Print: requirement rows now show short_text in bold with the full text beneath
+(description alone where there is no short_text), matching the app's
+stepNameDesc(). New `--guide doodle` — an original notebook-doodle kid with a
+shrug pose — and dry asides for Daniel's Astronomy pages.
+
+Awards: `--badges discovery,liberty,…` in worksheet mode. A port of
+services/awardSteps.js reads the seed; each award_type has its own page —
+area rows (Discovery), badge-art tiles (specific_badges, composite), a tally
+grid (count_at_level), cumulative grouped checklists (task_list), and a
+record log for the parent-confirmed ones.
+
+### 2026-11-30 — Full-library diff vs the live site: we are running a stale snapshot
+
+> **Corrected later the same day — see "Review, refresh plan, award sheets".** "The parser did not produce our data" is wrong — it did, from the old layout, via CuriosityUntamed/badges.json.
+
+Logged into Curiosity Untamed and diffed all 831 badges against the live pages
+(authenticated fetch from the browser, normalised text hashes both sides).
+
+Findings:
+- The site uses ONE layout nearly everywhere: "Instructions:" listing levels as
+  "Complete requirements #1-N and choose K more", then a flat, unstarred list.
+  39/40 sampled clean badges and 27/28 suspects. Zero star markers anywhere.
+- parseScrapedTexts.js cannot read that layout (pattern A wants the count
+  before the word "requirements"; stars are its only required/optional signal).
+  It therefore did NOT produce our data — something else did, and did it well.
+- 189 badges are byte-identical to the live page once the teach boilerplate is
+  excluded and duplicate rows deduped.
+- The teach requirement differs on ~657 badges: our copy carries a trailing
+  "If for some reason you cannot teach ... choose an additional 2 optional
+  requirements instead." that the site no longer has.
+- scraped_at is 2026-03 (721 badges) and 2026-05 (125). The snapshot is six to
+  nine months old and CU publishes new/edited badges monthly. Sampled drift:
+  911 Memorial site has 2 requirements we lack; Kindness has grown 24 -> 52;
+  Mathematics shrank 48 -> 13 (ours is a strict superset of the site's 13).
+- req_number offsets vs the printed badge are internal only — req_number
+  appears nowhere in client code, so no action.
+- The 7 "bloated" badges are not broken: they are "do all requirements" badges
+  whose list is duplicated per level, and enrollment dedupes by text.
+
+Conclusion: the library is sound but stale. The actionable list stays the ~20
+badges with cross-reference text; the rest is a refresh problem, not a repair
+problem.
+
+### 2026-11-30 — Woodworking badge repaired (seed + migration v100)
+
+> **Corrected later the same day — see "Review, refresh plan, award sheets".** The parser diagnosis below is wrong. The parser read the OLD page layout correctly; the site changed layout afterwards.
+
+Root cause found in server/scripts/parseScrapedTexts.js. Woodworking's source
+page uses the "Instructions:" layout — a bulleted list of levels followed by
+one flat, unstarred list of 20 requirements. The parser fails it three ways:
+the leading "* " breaks the `^(Preschool|Level N|Optional)` header anchor;
+pattern A wants the count BEFORE the word "requirements" ("Do three
+requirements") but the page says "Complete requirements #1-3"; and there are no
+"*" star markers, which is the parser's only required-vs-optional signal. The
+parser only copies text, so the invented prose came from an earlier import or a
+merge, not from this scrape.
+
+Fix applied to seed/badge-library.json and as migration v100:
+- 7 required rows (real #1-#7), one per level ladder step, giving totals
+  3/5/7/9/11/14 — matching the printed instructions exactly.
+- Optionals renumbered in place +4 (4-16 -> 8-20) so
+  badge_optional_requirements.id stays stable; task_steps FK to it. Text was
+  always verbatim correct.
+- level_opt_counts 0,1,2,3,4,7 -> 1,2,3,4,5,7.
+- Required rows carry no FK, so they're replaced outright. Existing
+  enrollments keep the steps they were created with.
+Verified on a fixture DB through the real runMigrations, including a second
+pass for idempotency.
+
+Teaching content: dropped the "Eagle requirements" entry (taught a chain that
+does not exist), rekeyed the rest to the new numbers, and wrote the entry for
+real #6 — the capstone the old data was missing entirely.
+
+Remaining: 20 badges still carry cross-reference text (40 rows) and 7 are
+bloated. All 27 have a source_url, so they can be re-scraped once the parser
+learns this page layout.
+
+### 2026-11-30 — Woodworking badge data is corrupt; worksheet wasn't cumulative
+
+> **Corrected later the same day — see "Review, refresh plan, award sheets".** Nothing here was corrupt or invented. Our rows were a faithful copy of the badge's previous edition.
+
+Brian supplied the real Woodworking badge. Real shape: one flat list of 20
+requirements, level sets how many of #1-N are required and how many to pick
+from the rest. Our import split it correctly on the optional side (real #8-20
+became optReqs 4-16, text verbatim) but mangled the required side: 17 rows
+where there should be 7, only #1/#2/#3/#7 verbatim, real #6 (plan, build and
+finish from your own design, with materials list, budget, cutting plan and
+timeline) missing entirely, and the gaps padded with invented bridging text
+plus "Do Level N #M" chains. "Do Eagle requirements 1 & 2 & 3" is the importer
+failing to resolve Eagle = Level 4.
+
+Library scan: 21 badges (2.6%) carry cross-reference text, 48 of 7,253 rows.
+Woodworking is the ONLY badge with the off-by-one pick counts (0,1,2,3,4,7
+instead of 1,2,3,4,5,7 — 605 badges have the correct pattern). 7 badges are
+bloated (>12 required rows; Event Planning has 54). 3 badges have an optional
+pool that is never offered. ~28 suspect badges in total; the other ~818 look
+structurally sound.
+
+Fixed in scripts/badge-handbook.mjs: required steps are now CUMULATIVE up to
+the enrolled level with dedupe by normalised text, matching what
+server/src/routes/badges.js already does at enrollment. The worksheets sent
+earlier under-reported badly — Brian L5 showed 2 required steps instead of 17,
+Daniel L3 showed 2 instead of 8.
+
+### 2026-11-30 — Per-person voice, guide and style
+
+Three independent knobs on the teaching pages, only one of which forks the
+content cache:
+
+- `--voice` (tier + tone) is part of the cache key — keys can be suffixed
+  `@adult+wry`. Reading level already exists in the codebase as `aiTier` on
+  BADGE_LEVELS, so voice derives from the badge level.
+- `--guide kitten --guide-name Pip` draws a character beside an entry's
+  `asides` at render time, so swapping the animal invalidates nothing.
+- `--style plain|comic|textbook|scientific` is pure CSS. `{{name}}` and
+  `{{guide}}` are render-time tokens.
+
+Wrote Brian's Level 5 Woodworking (9 entries, wry, scientific style) — including
+a page that unpacks "Do Eagle requirements 1 & 2 & 3" into the real flattened
+list, since Eagle is Level 4 and the chain runs down through Level 1. Ellie's
+Horses rewritten with Pip the kitten and name greetings, comic style.
+
+Estimated generation cost on Opus 5.5: ~$0.06 per requirement, $0.20–0.50 per
+document, ~$17/year for the whole family. Cached per requirement, so a second
+kid printing the same badge at the same level costs nothing.
+
+### 2026-11-30 — AI teaching pages behind the checklists
+
+Worksheets can now carry AI-written learning pages after the checklist, via
+`--teach seed/badge-teaching`. Content is cached per REQUIREMENT
+(`req:<badge>:<level>:<sort_order>` and `opt:<badge>:<req_number>`), not per
+sheet, so a kid's chosen picks just assemble entries that already exist.
+
+An entry holds prose, inline SVG figures, idea lists, local place lists with a
+"checked on" stamp, and fill-in sketch boxes. Two worked examples written:
+Astronomy L3 for Daniel (2 checklist pages becomes 13) and Horses L1 for Ellie
+(1 becomes 5), with real Central Florida observatories, planetariums and dark
+sky sites.
+
+Fixed: `html, body` carried the screen-preview desk colour into print, leaving
+a solid grey block over the unused tail of every worksheet's last page.
+
+## Session Start: 2026-11-29 21:15 EST (evening)
+
+### 2026-11-29 — 6-up stacked, area booklets, paper sizes
+
+6-up now stacks like the 9-up did: badge on top, area, title, description
+below, nothing floated beside the art. Sized so the longest description in the
+library (382 chars) still prints whole — no truncation anywhere at 6-up.
+156 A5 pages, 78 sheets.
+
+`--area "Discover the Outdoors"` prints one Area of Discovery as its own
+booklet (16 pages, 8 sheets), `--no-type` drops the category line that's
+redundant once the whole booklet is one area, and `--mono` drops the colour.
+All eleven areas as separate booklets come to 184 pages / 92 sheets — 14
+sheets more than the single book, for something a kid can actually carry.
+
+`--paper half-letter` (and `letter`, `a4`) for printers that don't do A5; two
+half-letter pages fit on one US Letter sheet.
+
+**Files changed:** `scripts/badge-handbook.mjs`
+
+### 2026-11-29 — Catalogue densities, and sheets with the choices already made
+
+Counters came off the catalogue entries — badge, title, description only — and
+the grid gained 8-up and 9-up. 9-up (3×3, image on top, name centred) is the
+pick: 112 A5 pages, 56 sheets, and the worst-case badges still fit whole.
+6-up is 156pp, 8-up 124pp.
+
+Worksheet mode now takes `--picks slug:4,5,7` and `--lines N`, so a sheet can
+be printed with the optional requirements a kid already chose in the app,
+printed in full rather than abbreviated, with ruled lines under each one to
+write on. A Level 2 badge comes out at about one side; a Level 5 badge with
+seven picks fills one sheet front and back.
+
+**Files changed:** `scripts/badge-handbook.mjs`
+
+### 2026-11-29 — A printable A5 badge handbook
+
+Brian wanted the 823-badge library on paper — an A5 book, printed both sides —
+and mostly wanted to know how fat that book would be before committing to it.
+
+`scripts/badge-handbook.mjs` builds it. Every page is a fixed 148×210mm box, so
+the page count is known before anything reaches a printer: 2-up 428pp, 4-up
+224pp, 6-up 156pp, 12-up 88pp (contents + A–Z index + padding to a multiple of
+four included). Binding margin alternates recto/verso, running heads and folios
+sit on the outside edge, and each Area of Discovery gets its own hue and starts
+a fresh page.
+
+Density changes what an entry says, not just its size: 2-up carries the
+description plus what every level asks for, 4-up and 6-up carry the description
+and a Level/Pick table, 12-up is a picture index. 6-up is the sweet spot —
+78 sheets, still readable at 6.9pt with the full description.
+
+`--mode worksheet` is the other half: a kid picks badges and a level and gets
+one A5 sheet per badge — the required items, the optional pool with checkboxes
+and the right "pick 3 of these" count, and a finished-on/checked-by line.
+
+Verified by rendering through headless Chrome: the PDFs come out A5 at exactly
+the predicted page counts, and the worst-case badges (longest descriptions,
+longest names) fit without clipping at every density.
+
+**Files changed:** `scripts/badge-handbook.mjs` (new), `.gitignore`
+
+## Session Start: 2026-10-13 15:05 EDT (afternoon)
+
+### 2026-10-13 — Kid's claude terminal: binary missing
+
+`claude` in a kid's container died with `/tmp/claude: line 2:
+/home/coder/.npm-global/bin/claude: No such file or directory`. The model-pinning
+shim was fine; the binary it hardcodes was gone from the container layer.
+Fixed by the existing parent-facing Reset Claude Container button (Settings →
+kid), which force-removes the container so the next terminal open rebuilds it
+from the image — workspace and `.claude` auth volumes survived. Image itself
+was healthy, so no rebuild needed.
+
+**Files changed:** none (diagnosis only)
+
 ## Session Start: 2026-09-02 16:19 EDT (afternoon)
+
+### 2026-09-03 — Moving money between goals
+
+There was no way to do it. A kid changing their mind about what to save for had
+to withdraw goal A to Checking, wait two days, then fund goal B — three steps
+and a cooling-off period for something that never leaves the goals account.
+
+Wrong on principle too: the wait exists to slow impulse SPENDING, and swapping
+from one goal to another is still saving. So goal-to-goal is instant, writes no
+ledger entry and no escrow row — the account balance does not change, only two
+saved_cents values swap. No loophole: reaching actual spendable money still
+means withdrawing to Checking, which still waits.
+
+Rides on the existing fund endpoint via `from_goal_id` rather than a new route.
+Dropping a source goal back under its target clears reached_at, so a later
+re-reach gets stamped afresh.
+
+"Take some out" now asks where first, because the destinations differ so much
+and the popover's own labels have to say which is happening: another goal reads
+"Straight away — it's still saved", Checking reads "Money to spend — waits 2
+days first". It skips straight to Checking when there is no other goal to
+offer.
+
+80 server tests. Verified end to end: $10 out of Switch game into Watch landed
+instantly, goals account stayed at $31.00, no pending row, no transaction row,
+activity reads "Moved $10.00 from Switch game to Watch".
+
+**Files changed:** `server/src/routes/goals.js`, `server/tests/goals.test.js`,
+`client/src/components/bank/GoalsPanel.jsx`
 
 ### 2026-09-03 — Goals panel stacks on narrow
 
