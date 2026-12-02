@@ -49,6 +49,8 @@ const clean = (o) => ({
   fold: !!o.fold && o.paper === 'letter-2up',
   // Every Area as its own booklet, one after another in a single report.
   each: !!o.each && !!o.fold && o.paper === 'letter-2up',
+  // With learning pages: each step's section starts on a page of its own.
+  stepPages: !!o.stepPages && !!o.includeTeaching,
   // Room for a three-hole punch on the binding edge of badge sheets.
   punch: !!o.punch,
   taskSetIds: Array.isArray(o.taskSetIds) ? o.taskSetIds.map(Number).filter(Number.isInteger) : null,
@@ -88,6 +90,7 @@ function renderPack(db, person, o, built) {
     avatar: person.avatar_emoji || '', 'avatar-color': person.avatar_color || '',
     // Each badge folded into its own booklet (the report page imposes it); a pack's awards share one.
     fold: opts.fold,
+    'step-pages': opts.stepPages,
     title: packTitle(person, built),
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',

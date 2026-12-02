@@ -56,6 +56,7 @@ const optionsSchema = z.object({
   duplex: z.boolean().optional(),
   punch: z.boolean().optional(),
   fold: z.boolean().optional(),
+  stepPages: z.boolean().optional(),
   each: z.boolean().optional(),
   style: z.enum(STYLES).optional(),
   guide: z.enum(GUIDES).optional(),

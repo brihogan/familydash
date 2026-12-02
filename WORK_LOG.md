@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Blank back cover, a page per step, trimmable tabs
+
+Every booklet's last page is a blank back cover (sometimes an extra sheet), and
+a booklet with a spare page no longer fails to lay out (a blank page had no
+strip to copy). New "Start each step on a new page" option with learning pages.
+Folded booklets get 17mm tabs, a 19mm foredge and a 10mm spine, so a ¼″ trim
+past the printer's ⅛″ border leaves the tabs flush with the cut.
+
 ### 2026-12-02 — Cover sheet first or last
 
 Brian's printer sends sheets out last-first, so the card got the middle pages.

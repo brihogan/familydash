@@ -319,7 +319,7 @@ describe('Letter, two-up', () => {
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
     expect(text).toContain('@page { size: 279.4mm 215.9mm; margin: 13mm 12mm; }');
     expect(text).toContain('<section class="page recto flow twoup" data-page-w="139.7" data-page-h="215.9"');
-    expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div, \.twoup \.bk-cover \+ \.bk-step \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
+    expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div, \.twoup \.bk-cover \+ \.bk-step, \.twoup \.bk-step\.newpage \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
   });
 
   it('lays the catalogue out to be printed two-sided, cut down the middle and stacked', async () => {
@@ -503,7 +503,7 @@ describe('a badge with learning pages, as a booklet', () => {
 
   it('folds into booklets only on two-up paper', async () => {
     const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
-    expect(folded.html).toMatch(/data-margin-x="16" data-margin-y="13" data-bind="11" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
+    expect(folded.html).toMatch(/data-margin-x="19" data-margin-y="13" data-bind="10" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
     // a folded badge opens with its own front cover: the badge, its name, level, and whose it is with their avatar
     expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p><p class="who"><span class="av" style="background:[^"]+">[^<]+</span><span class="nm">${kid.name}</span></p></article>`));
     expect(folded.html.indexOf('<article class="bk-front"')).toBeLessThan(folded.html.indexOf('<article class="sheet bk-cover"'));
@@ -528,6 +528,19 @@ describe('a badge with learning pages, as a booklet', () => {
     const { buildPacks } = await import('../src/services/badgePrint/packs.js');
     const rows = [...buildPacks(db, kid.id).packs.get(badge.id).must];
     expect(rows[0].ai_mode).toBe('know');
+  });
+
+  it('starts each step on a new page when asked, and otherwise lets them follow on', async () => {
+    const flowing = await make({}, async () => page('A page'));
+    expect(flowing.html).not.toContain('bk-step newpage');
+    const paged = await make({ stepPages: true }, async () => page('A page'));
+    expect(paged.html.match(/<article class="teach bk-step newpage"/g).length).toBeGreaterThanOrEqual(3);
+    expect(paged.html).not.toMatch(/<article class="teach bk-step" /);           // every section, not just some
+    // the option goes through the API, and only counts with learning pages
+    const res = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'pack', userId: kid.id, options: { stepPages: true } });
+    expect(res.status).toBe(201);
+    expect((await request(app).get(`/api/print/reports/${res.body.id}`).set(as(kid.token))).body.options.stepPages).toBe(false);
   });
 
   it('names a report after what is in it, so a saved PDF is called that too', async () => {

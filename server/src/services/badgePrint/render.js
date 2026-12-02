@@ -56,12 +56,12 @@ export function renderHandbook(opts = {}, data = {}) {
   // (the left of each page) is wide enough to clear a three-ring hole, which
   // reaches about 17mm in from the paper's edge. Two-sided sheets alternate the
   // edge instead — see client/src/utils/paginateSheets.js, which reads them from the page.
-  // A folded booklet gets its foredge trimmed (the inner sheets creep outward
-  // when the stack is folded, so the centre pages lose the most, up to ⅛″ or so),
-  // and a stapled spine needs far less than a three-hole punch. So the fold is
-  // 11mm and the outer edge 16mm: the same text width as the punch layout.
-  const MARGIN_Y = 13, MARGIN_X = FOLD_PACK ? 16 : 12;
-  const BIND = FOLD_PACK ? 11 : flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
+  // A folded booklet gets its foredge trimmed by about ¼″ (6.4mm), so the
+  // numbered tabs, which run off the page past a home printer's unprintable ⅛″
+  // border, end flush with the cut. That leaves 19 - 6.4 ≈ 12.6mm of margin
+  // outside the text. A stapled spine needs far less than a three-hole punch.
+  const MARGIN_Y = 13, MARGIN_X = FOLD_PACK ? 19 : 12;
+  const BIND = FOLD_PACK ? 10 : flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
   const FLOW_MARGIN = BIND === MARGIN_X
     ? `${MARGIN_Y}mm ${MARGIN_X}mm` : `${MARGIN_Y}mm ${MARGIN_X}mm ${MARGIN_Y}mm ${BIND}mm`;
   const PER_PAGE  = Number(arg('per-page', 4));
@@ -75,6 +75,8 @@ export function renderHandbook(opts = {}, data = {}) {
   const LEVEL     = arg('level', 'level1');
   const BADGES    = (arg('badges', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const FOR       = arg('for', '');
+  // Each step's learning section starts a fresh page, instead of following on from the last.
+  const STEP_PAGES = flag('step-pages');
   // Whose booklet: their avatar (an emoji on their colour, as in the app) on the front cover.
   const AVATAR    = arg('avatar', '');
   const AVATAR_BG = /^#[0-9a-f]{3,8}$/i.test(arg('avatar-color', '')) ? arg('avatar-color', '') : '#a8a29e';
@@ -574,7 +576,7 @@ export function renderHandbook(opts = {}, data = {}) {
       : '';
     // In a booklet the section opens with its step (see bookletFor) and ends with a question.
     if (bk) {
-      return `<article class="teach bk-step" id="${bk.id}" style="--ink:${hue.ink};--wash:${hue.wash}">`
+      return `<article class="teach bk-step${STEP_PAGES ? ' newpage' : ''}" id="${bk.id}" style="--ink:${hue.ink};--wash:${hue.wash}">`
         + bk.head + body + figs + lists + sk + tail + stamp + bk.check + `</article>`;
     }
     return `<article class="teach" style="--ink:${hue.ink};--wash:${hue.wash}">`
@@ -1302,7 +1304,7 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-cover .art { width: 25mm; height: 25mm; border-width: 1.7mm; padding: 1.2mm; }
   .bk-cover .desc { font-size: 8.2pt; line-height: 1.36; }
   .bk-cover .sign { margin-bottom: 3.4mm; }
-  .bk-cover + .bk-step { break-before: page; page-break-before: always; }
+  .bk-cover + .bk-step, .bk-step.newpage { break-before: page; page-break-before: always; }
   .ip {
     display: inline-flex; align-items: center; justify-content: space-between; flex: none; box-sizing: border-box;
     width: 11.4mm; height: 5mm; padding: 0 1.2mm 0 1.8mm; border-radius: 10mm; vertical-align: middle;
@@ -1424,7 +1426,7 @@ export function renderHandbook(opts = {}, data = {}) {
       width: auto; overflow: visible; columns: 2; column-gap: ${MARGIN_X + BIND}mm; column-fill: auto;
     }
     /* no page-break-before here: it is an alias of break-before and would undo it */
-    .twoup .sheet, .twoup .teach-div, .twoup .bk-cover + .bk-step { break-before: column; }
+    .twoup .sheet, .twoup .teach-div, .twoup .bk-cover + .bk-step, .twoup .bk-step.newpage { break-before: column; }
     .twoup .sheet:first-of-type { break-before: auto; }
   }
   /* The catalogue has fixed pages, so two of them sit side by side on each

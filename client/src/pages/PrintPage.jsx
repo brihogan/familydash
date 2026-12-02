@@ -13,7 +13,7 @@ const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle
 const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
 const EACH_AREA = '__each__';   // "which badges": every Area, as separate booklets
 const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
-const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet' };
+const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet', stepPages: false };
 // In a booklet the choice is one badge, or every award together.
 const AWARDS = '__awards__';
 
@@ -141,6 +141,7 @@ export default function PrintPage() {
     const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed && !awardsBooklet;
     return {
       paper, taskSetIds, lines: Number(prefs.lines), includeTeaching,
+      stepPages: includeTeaching && !!prefs.stepPages,
       fold: asBooklet,
       duplex: paper === 'letter-2up' && (asBooklet || duplex),
       punch: asBooklet ? false : punch,
@@ -462,6 +463,11 @@ export default function PrintPage() {
                       </div>
                     )}
                   </div>
+                  <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Each step's section begins at the top of a page, so it is easy to find and to hand out. Uses more paper.">
+                    <input type="checkbox" checked={!!prefs.stepPages} onChange={(e) => setPref({ stepPages: e.target.checked })} className="accent-brand-500 w-4 h-4" />
+                    Start each step on a new page
+                    <span className="text-xs text-gray-400">(otherwise each follows on from the last)</span>
+                  </label>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     {count === 0 ? 'Choose a badge above to see what its learning pages would need.'
                       : !estimate ? 'Working out what needs writing…'

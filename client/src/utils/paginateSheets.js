@@ -48,7 +48,10 @@ const LEGACY_PUNCH = 20;
 const TAB_H = 9;           // mm, the numbered tab on a booklet page's outer edge
 // It runs off the page and is wide, with its number toward the inside, so a
 // home printer's unprintable border and a trimmed foredge still leave it showing.
-const TAB_W = 11;
+// A folded booklet's is wider still: its foredge is trimmed by about ¼″, past
+// the printer's ⅛″ border, so the tab's colour runs right to the cut and the
+// number sits about 6mm inside it.
+const TAB_W = 11, TAB_W_FOLD = 17;
 
 const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
   @page { size: ${w * perSheet}mm ${h}mm; margin: 0; }
@@ -83,6 +86,8 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     border-radius: 1.6mm 0 0 1.6mm; color: #fff; font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif;
   }
   .hwin.back .pgtab { right: auto; left: 0; justify-content: flex-end; padding: 0 2.2mm 0 0; border-radius: 0 1.6mm 1.6mm 0; }
+  .hwin.fold .pgtab { width: ${TAB_W_FOLD}mm; padding-left: 2.6mm; }
+  .hwin.fold.back .pgtab { padding: 0 2.6mm 0 0; }
   .notes h4 { margin: 0 0 3mm; font: 700 7pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em;
     text-transform: uppercase; color: var(--ink, #78716c); }
   .notes i { display: block; height: 7.4mm; border-bottom: 0.25mm solid #e7e5e4; }
@@ -96,7 +101,7 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     break-after: auto; counter-reset: figno;
   }
   .hstrip .sheet { break-before: auto; }
-  .hstrip .teach-div, .hstrip .bk-cover + .bk-step, .hstrip .bk-front + .sheet { break-before: column; }
+  .hstrip .teach-div, .hstrip .bk-cover + .bk-step, .hstrip .bk-step.newpage, .hstrip .bk-front + .sheet { break-before: column; }
   .hmeasure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
   @media screen { .psheet { box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
 `;
@@ -166,12 +171,10 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
     for (let i = 0; i < count; i++) list.push({ strip, index: i, n: i + 1, of: count, steps, ink });
     if (layout === 'stack' && count % 2) list.push(null);         // the next badge starts on a front
     if (layout === 'booklet') {
-      // Fill to whole sheets with Notes pages; a badge with a front cover gets
-      // a blank back cover as its last page, when there is a page to spare.
-      const spare = (4 - (list.length % 4)) % 4;
-      const backCover = spare > 0 && blocks[0].classList.contains('bk-front');
-      while ((list.length + (backCover ? 1 : 0)) % 4) list.push({ notes: true, n: list.length + 1, ink });
-      if (backCover) list.push({ blank: true, n: list.length + 1 });
+      // The last page is the back cover and stays blank (it is the outside of
+      // the card the booklet is printed on); Notes pages fill to whole sheets.
+      while ((list.length + 1) % 4) list.push({ notes: true, n: list.length + 1, ink });
+      list.push({ blank: true, n: list.length + 1 });
       booklets.push({ name: blocks.award ? 'Awards' : blocks[0].querySelector('.name')?.textContent || 'Badge', sheets: list.length / 4 });
     }
     groupPages.push(list);
@@ -187,7 +190,7 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
       win.classList.add('notes');
       if (p.ink) win.style.setProperty('--ink', p.ink);
       win.innerHTML = `<h4>Notes</h4>${'<i></i>'.repeat(22)}`;
-    } else if (p) {
+    } else if (p && !p.blank) {
       const copy = p.strip.cloneNode(true);
       if (p.index) copy.style.transform = `translateX(-${(p.index * geo.w).toFixed(2)}mm)`;
       win.append(copy);
