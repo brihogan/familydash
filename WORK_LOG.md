@@ -2,6 +2,20 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Levels and awards sheet
+
+Print page: "Levels and awards", one Letter sheet both sides (kind 'levels').
+Front: each level's colour, animal, ages and who in the family is at it; back:
+every award with its pin and description, Gem first (badgePrint/levelsSheet.js).
+
+### 2026-12-02 — Easy words for a new reader (guide)
+
+A guide option, on by default for a preschooler: the guide's bubbles are
+rewritten in words of three letters or fewer plus emojis, printed larger.
+Cached with the guide flavor (its own hash), checked for long words and sent
+back up to three times, then any stragglers dropped. Uses GUIDE_EASY_MODEL
+(default claude-sonnet-5-5, tool_choice auto + strict tool, effort low).
+
 ### 2026-12-02 — Speech-bubble tails on one-line remarks
 
 A one-line bubble was shorter than the tail plus its rounded corners, so the tail

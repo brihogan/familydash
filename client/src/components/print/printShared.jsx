@@ -18,19 +18,31 @@ export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus', bunny: 'Clover
 export const FLAVOR_HINT = { kitten: 'e.g. purrs a lot, loves naps', doodle: 'e.g. makes terrible puns', bunny: "e.g. says “what's up, doc?” now and then, extra sweet", turtle: 'e.g. slow and dreamy, loves a good nap' };
 
 /** What the guide should be like, in the family's words: rewrites only its speech bubbles. */
-export function GuideFlavorField({ prefs, setPref }) {
+export function GuideFlavorField({ prefs, setPref, person }) {
   if (!prefs.guide || prefs.guide === 'none') return null;
   return (
-    <div className="w-full">
+    <div className="w-full space-y-2">
+      <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+        <input type="checkbox" checked={guideEasy(prefs, person)} onChange={(e) => setPref({ guideEasy: e.target.checked })} className="accent-brand-500 w-4 h-4 mt-0.5" />
+        <span>
+          Easy words for a new reader
+          <span className="block text-xs text-gray-400">The guide talks in tiny words (three letters at most) and emojis, so a preschooler can read it.</span>
+        </span>
+      </label>
+      <div>
       <span className={label}>What {prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || 'the guide'} is like <span className="font-normal text-gray-400">(optional)</span></span>
       <input value={prefs.guideFlavor || ''} maxLength={200} placeholder={FLAVOR_HINT[prefs.guide] || 'e.g. extra sweet'}
         onChange={(e) => setPref({ guideFlavor: e.target.value })} className={`${field} w-full`} />
       <span className="block text-[11px] text-gray-400 mt-1">
         Only the guide’s speech bubbles change. The first time with a new wish it adds a little AI use (a fraction of a cent a page); after that it’s kept.
       </span>
+      </div>
     </div>
   );
 }
+
+/** Easy words: on for a preschooler unless the family has said otherwise. */
+export const guideEasy = (prefs, person) => prefs.guideEasy ?? person?.badgeLevel === 'preschool';
 
 export const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
 // `order`: the person's badges and awards (task set ids) in the order they print.

@@ -630,7 +630,7 @@ export function renderHandbook(opts = {}, data = {}) {
 
   function aside(a) {
     if (!GUIDE || GUIDE === 'none') return '';
-    return `<div class="aside g-${esc(GUIDE)}"><div class="guide">${guideArt(a.pose)}</div>`
+    return `<div class="aside g-${esc(GUIDE)}${a.easy ? ' easy' : ''}"><div class="guide">${guideArt(a.pose)}</div>`
       + `<div class="bubble"><p>${esc(fillName(a.text))}</p></div></div>`;
   }
 
@@ -1652,6 +1652,8 @@ export function renderHandbook(opts = {}, data = {}) {
   .bubble::before { left: -2.2mm; border: 2.2mm solid transparent; border-right-color: var(--ink); border-left: 0; }
   .bubble::after  { left: -1.6mm; border: 1.8mm solid transparent; border-right-color: var(--wash); border-left: 0; }
   .teach .bubble p { margin: 0; font-size: 8.8pt; line-height: 1.46; }
+  /* easy words: big, for a new reader */
+  .teach .aside.easy .bubble p { font-size: 13pt; line-height: 1.35; letter-spacing: .02em; }
   /* the doodle kid talks in pen, on white, inside a box drawn slightly wonky */
   .g-doodle .bubble {
     background: #fff; border: 0.55mm solid #1c1917;

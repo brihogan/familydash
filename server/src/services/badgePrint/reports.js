@@ -15,6 +15,7 @@ import { loadLibrary, buildPacks } from './packs.js';
 import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
 import { classifyMissing } from './stepModes.js';
 import { cleanFlavor, ensureFlavor, withFlavor } from './guideFlavor.js';
+import { renderLevelsSheet } from './levelsSheet.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
@@ -52,6 +53,8 @@ const clean = (o) => ({
   guideName: String(o.guideName || '').trim().slice(0, 30),
   // What the guide should be like, in the family's words; only with a guide.
   guideFlavor: o.guide && o.guide !== 'none' ? cleanFlavor(o.guideFlavor) : '',
+  // The guide talks in tiny words and emojis, for a preschool reader.
+  guideEasy: !!(o.guide && o.guide !== 'none' && o.guideEasy),
   tone: TONES[o.tone] ? o.tone : 'plain',
   lines: Math.max(0, Math.min(5, Number.isFinite(+o.lines) ? Math.round(+o.lines) : 2)),
   area: String(o.area || '').trim().slice(0, 60),
@@ -101,7 +104,7 @@ function renderPack(db, person, o, built) {
     ? (b, row) => {
       const voice = voiceFor(built.packs.get(b.id)?.level, opts.tone);
       const entry = getCached(db, b.id, row.text, voice) || null;
-      return withFlavor(db, entry, { badgeId: b.id, text: row.text, voice, guide: opts.guide, flavor: opts.guideFlavor });
+      return withFlavor(db, entry, { badgeId: b.id, text: row.text, voice, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy });
     }
     : undefined;
   return renderHandbook({
@@ -233,10 +236,10 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
         throw new Error(`None of the ${res.total} learning pages could be written. ${res.lastError || ''}`.trim());
       }
       if (res.failed) notes.push(`${res.failed} learning page${res.failed === 1 ? '' : 's'} could not be written and ${res.failed === 1 ? 'is' : 'are'} missing. Generate again to retry — the rest are kept.`);
-      if (opts.guideFlavor && opts.guide !== 'none') {
-        const f = await ensureFlavor({ db, rows: built.rows, tone: opts.tone, guide: opts.guide, flavor: opts.guideFlavor,
+      if ((opts.guideFlavor || opts.guideEasy) && opts.guide !== 'none') {
+        const f = await ensureFlavor({ db, rows: built.rows, tone: opts.tone, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy,
           ...(flavorWrite ? { write: flavorWrite } : write ? { write: async ({ asides }) => asides } : {}) });
-        if (f.failed) notes.push(`The guide's remarks on ${f.failed} page${f.failed === 1 ? '' : 's'} could not be rewritten in the flavor asked for, so they are as usual there.`);
+        if (f.failed) notes.push(`The guide's remarks on ${f.failed} page${f.failed === 1 ? '' : 's'} could not be rewritten as asked, so they are as usual there.`);
       }
       if (res.skipped) notes.push(`${res.skipped} requirement${res.skipped === 1 ? ' has' : 's have'} no learning page yet: one report writes at most ${TEACHING_LIMIT} new pages. Generate again to continue.`);
       const out = renderPack(db, person, opts, built);
@@ -289,6 +292,25 @@ export function renderCovers(people, paper, logo = LOGO) {
   @media screen { html, body { background: #e9e6e0; } body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
     .sheet { background: #fff; box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
   </style></head><body>${sheets.map((x) => `<div class="sheet">${x}</div>`).join('\n')}</body></html>`;
+}
+
+// ── levels and awards ───────────────────────────────────────────────────────
+/** The awards for the back of the levels sheet: the Gem Award, the highest, first. */
+export function levelsSheetAwards(db, imgSrc = imageResolver()) {
+  return db.prepare(`SELECT id, name, description, image_file FROM badges WHERE is_award = 1 AND is_active = 1 ORDER BY id`).all()
+    .sort((a, b) => (/^gem award$/i.test(b.name) ? 1 : 0) - (/^gem award$/i.test(a.name) ? 1 : 0))
+    .map((a) => ({ name: a.name, description: a.description || '', img: imgSrc(a) }));
+}
+
+export function createLevelsReport(db, { familyId, createdBy }) {
+  const people = db.prepare(`SELECT name, avatar_emoji, avatar_color, badge_level FROM users WHERE family_id = ? AND is_active = 1 ORDER BY name`).all(familyId);
+  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO });
+  return insert(db, {
+    family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'levels', title: 'Levels and awards',
+    options: JSON.stringify({ paper: 'letter' }), status: 'ready', progress_total: 0, html,
+    notes: JSON.stringify(['One sheet of Letter, printed on both sides: the levels on the front, the awards on the back.']),
+    finished_at: new Date().toISOString(),
+  });
 }
 
 export function createCoverReport(db, { familyId, createdBy, people, paper }) {

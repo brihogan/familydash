@@ -21,7 +21,7 @@ import { authenticate } from '../middleware/auth.js';
 import { assertSameFamily } from '../utils/assertions.js';
 import { listPrintable } from '../services/badgePrint/packs.js';
 import {
-  createCatalogReport, createPackReport, createCoverReport, estimatePack,
+  createCatalogReport, createPackReport, createCoverReport, createLevelsReport, estimatePack,
   PAPERS, STYLES, GUIDES, TEACHING_LIMIT, EST_COST_PER_ENTRY, catalogAreas
 } from '../services/badgePrint/reports.js';
 import { teachingConfigured, TONES, TEACHING_MODEL } from '../services/badgePrint/teaching.js';
@@ -62,6 +62,7 @@ const optionsSchema = z.object({
   guide: z.enum(GUIDES).optional(),
   guideName: z.string().max(30).optional(),
   guideFlavor: z.string().max(200).optional(),
+  guideEasy: z.boolean().optional(),
   tone: z.enum(Object.keys(TONES)).optional(),
   lines: z.number().int().min(0).max(5).optional(),
 }).strict();
@@ -108,14 +109,16 @@ router.post('/estimate', (req, res, next) => {
 router.post('/reports', (req, res, next) => {
   try {
     const body = z.object({
-      kind: z.enum(['catalog', 'pack', 'covers']),
+      kind: z.enum(['catalog', 'pack', 'covers', 'levels']),
       userIds: z.array(z.number().int()).max(50).optional(),
       userId: z.number().int().optional(),
       options: optionsSchema.default({}),
     }).parse(req.body);
 
     let id;
-    if (body.kind === 'covers') {
+    if (body.kind === 'levels') {
+      id = createLevelsReport(db, { familyId: req.user.familyId, createdBy: req.user.userId });
+    } else if (body.kind === 'covers') {
       // Binder covers: anyone in the family a parent picks; a kid only their own.
       const ids = [...new Set(body.userIds || [])];
       if (!ids.length) throw fail(400, 'Choose who to print covers for.');

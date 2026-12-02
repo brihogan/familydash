@@ -97,7 +97,8 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
   const booklet = twoUp && duplex && !!report?.options?.fold;
   const several = booklet && !!report?.options?.each;   // one booklet per Area, back to back
   const TOO_THICK = 15;                            // sheets; past this a folded stack will not lie flat or take a staple
-  const covers = report?.kind === 'covers';       // binder covers: already in pages
+  const levels = report?.kind === 'levels';       // levels and awards: one sheet, already in pages
+  const covers = report?.kind === 'covers' || levels;  // binder covers: already in pages
   const arrange = () => {
     const fdoc = frame.current?.contentDocument;
     if (fdoc && report?.title) fdoc.title = report.title;
@@ -147,7 +148,9 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
       {html && covers && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           In the print dialog choose paper size <b>Letter</b>, margins <b>None</b>, and turn on <b>Background graphics</b>.
-          {twoUp
+          {levels
+            ? <> Print <b>two-sided</b> (flip on the long edge): the levels on the front, the awards on the back.</>
+            : twoUp
             ? <> It prints <b>landscape</b>, two covers to a sheet: cut down the middle, then slip each into the front of a half-size binder.</>
             : <> Each cover is a full sheet, to slip into the clear front of a binder.</>}
         </p>

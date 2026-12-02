@@ -4,7 +4,7 @@ import { faPrint, faWandMagicSparkles, faChevronDown, faChevronRight } from '@fo
 import Modal from '../shared/Modal.jsx';
 import { printApi } from '../../api/print.api.js';
 import {
-  TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, STYLE, loadPrefs, savePrefs, orderItems, withGroupOrder,
+  TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, guideEasy, STYLE, loadPrefs, savePrefs, orderItems, withGroupOrder,
   field, primary, label, Select, PrintItemList, PersonPill,
 } from './printShared.jsx';
 
@@ -59,8 +59,9 @@ export default function BadgePrintModal({ userId, taskSetId, onClose, onMade }) 
       tone: prefs.tone, guide: prefs.guide, style: prefs.style,
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
       guideFlavor: prefs.guide !== 'none' ? (prefs.guideFlavor || '').trim() : '',
+      guideEasy: prefs.guide !== 'none' && guideEasy(prefs, person),
     };
-  }, [prefs, item, asBooklet, onlyAwards, ordered, chosen, teach, teaching]);
+  }, [prefs, item, asBooklet, onlyAwards, ordered, chosen, teach, teaching, person]);
 
   // What the learning pages would need writing, before anyone commits.
   useEffect(() => {
@@ -169,7 +170,7 @@ export default function BadgePrintModal({ userId, taskSetId, onClose, onMade }) 
                     </div>
                   )}
                 </div>
-                <GuideFlavorField prefs={prefs} setPref={setPref} />
+                <GuideFlavorField prefs={prefs} setPref={setPref} person={person} />
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
                   <input type="checkbox" checked={!!prefs.stepPages} onChange={(e) => setPref({ stepPages: e.target.checked })} className="accent-brand-500 w-4 h-4" />
                   Start each step on a new page

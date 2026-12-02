@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faAddressCard, faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
+import { faAddressCard, faBookOpen, faLayerGroup, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
 import {
-  PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
+  PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, guideEasy, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
   orderItems, withGroupOrder, field, primary, label, Select, PrintItemList, PersonPill,
 } from '../components/print/printShared.jsx';
 
@@ -124,8 +124,9 @@ export default function PrintPage() {
       tone: prefs.tone, guide: prefs.guide, style: prefs.style,
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
       guideFlavor: prefs.guide !== 'none' ? (prefs.guideFlavor || '').trim() : '',
+      guideEasy: prefs.guide !== 'none' && guideEasy(prefs, person),
     };
-  }, [paper, duplex, punch, asBooklet, onlyAwards, bookletPick, ordered, chosen, prefs, overview]);
+  }, [paper, duplex, punch, asBooklet, onlyAwards, bookletPick, ordered, chosen, prefs, overview, person]);
   const count = options.taskSetIds.length;
 
   // What the learning pages would need written — asked before anyone commits.
@@ -179,6 +180,14 @@ export default function PrintPage() {
       const r = await printApi.create({ kind: 'covers', userIds: ordered, options: { paper: coverPaper } });
       navigate(`/print/report/${r.id}`);
     } catch (e) { say(e, 'Could not make the covers.'); } finally { setBusy(''); }
+  };
+
+  const makeLevels = async () => {
+    setBusy('levels'); setError('');
+    try {
+      const r = await printApi.create({ kind: 'levels' });
+      navigate(`/print/report/${r.id}`);
+    } catch (e) { say(e, 'Could not make the levels sheet.'); } finally { setBusy(''); }
   };
 
   const makePack = async () => {
@@ -297,6 +306,20 @@ export default function PrintPage() {
             {busy === 'covers' ? 'Laying them out…' : `Print ${coverIds.size} cover${coverIds.size === 1 ? '' : 's'}`}
           </button>
         </div>
+      </section>
+
+      {/* ── levels and awards ── */}
+      <section className={card}>
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
+          <FontAwesomeIcon icon={faLayerGroup} className="mr-2 text-brand-500" />Levels and awards
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+          One sheet, both sides. The front shows each level’s colour, animal and ages, and who in the family is at it. The back lists every award and what it’s for.
+        </p>
+        <button onClick={makeLevels} disabled={busy === 'levels'} className={primary}>
+          <FontAwesomeIcon icon={faPrint} className="mr-2" />
+          {busy === 'levels' ? 'Laying it out…' : 'Print the levels sheet'}
+        </button>
       </section>
 
       {/* ── one person's badges and awards ── */}
@@ -477,7 +500,7 @@ export default function PrintPage() {
                       </div>
                     )}
                   </div>
-                  <GuideFlavorField prefs={prefs} setPref={setPref} />
+                  <GuideFlavorField prefs={prefs} setPref={setPref} person={person} />
                   <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Each step's section begins at the top of a page, so it is easy to find and to hand out. Uses more paper.">
                     <input type="checkbox" checked={!!prefs.stepPages} onChange={(e) => setPref({ stepPages: e.target.checked })} className="accent-brand-500 w-4 h-4" />
                     Start each step on a new page
