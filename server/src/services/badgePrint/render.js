@@ -631,9 +631,11 @@ export function renderHandbook(opts = {}, data = {}) {
   function aside(a) {
     if (!GUIDE || GUIDE === 'none') return '';
     return `<div class="aside g-${esc(GUIDE)}${a.easy ? ' easy' : ''}"><div class="guide">${guideArt(a.pose)}</div>`
-      + `<div class="bubble"><p>${a.easy
-        ? String(a.text || '').split(/\s+/).filter(Boolean).map((e) => `<span>${esc(e)}</span>`).join('')
-        : esc(fillName(a.text))}</p></div></div>`;
+      + (a.easy
+        // emojis for the child; underneath, what they mean, for a grown-up to read aloud
+        ? `<div class="bwrap"><div class="bubble"><p>${String(a.text || '').split(/\s+/).filter(Boolean).map((e) => `<span>${esc(e)}</span>`).join('')}</p></div>`
+          + (a.say ? `<p class="say">${esc(fillName(a.say))}</p>` : '') + `</div></div>`
+        : `<div class="bubble"><p>${esc(fillName(a.text))}</p></div></div>`);
   }
 
   function figure(f) {
@@ -1655,7 +1657,9 @@ export function renderHandbook(opts = {}, data = {}) {
   .bubble::after  { left: -1.6mm; border: 1.8mm solid transparent; border-right-color: var(--wash); border-left: 0; }
   .teach .bubble p { margin: 0; font-size: 8.8pt; line-height: 1.46; }
   /* emojis only, for a preschooler: big, in a bubble that fits them */
-  .teach .aside.easy .bubble { flex: 0 1 auto; }
+  .teach .aside.easy .bwrap { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+  .teach .aside.easy .bubble { flex: none; }
+  .teach .aside.easy .say { margin: 1.6mm 0 0 1mm; font-size: 8pt; line-height: 1.35; font-style: italic; color: #78716c; }
   .teach .aside.easy .bubble p { font: 24pt/1.15 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; white-space: nowrap; }
   .teach .aside.easy .bubble p span + span { margin-left: 2.2mm; }
   /* the doodle kid talks in pen, on white, inside a box drawn slightly wonky */

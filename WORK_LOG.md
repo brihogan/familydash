@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Grown-up translation under emoji bubbles
+
+Under each emoji-only bubble, the remark it stands for in small grey italics,
+for a parent to read aloud. withFlavor adds `say` from the page's own remarks
+by position, so emoji bubbles already cached get it too.
+
 ### 2026-12-02 — Preschool guide talks in emojis only
 
 The easy-words option became "Emojis only, for a preschooler": each bubble is

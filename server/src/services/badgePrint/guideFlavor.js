@@ -165,5 +165,7 @@ export async function ensureFlavor({ db, rows, tone, guide, flavor, easy = false
 export function withFlavor(db, entry, { badgeId, text, voice, guide, flavor, easy = false }) {
   if (!entry || (!flavor && !easy) || !guide || guide === 'none' || !entry.asides?.length) return entry;
   const asides = getFlavored(db, badgeId, text, voice, guide, flavor, easy);
-  return asides ? { ...entry, asides } : entry;
+  if (!asides) return entry;
+  // Emoji bubbles carry the remark they stand for, for a grown-up to read aloud.
+  return { ...entry, asides: easy ? asides.map((x, i) => ({ ...x, say: x.say || entry.asides[i]?.text || '' })) : asides };
 }
