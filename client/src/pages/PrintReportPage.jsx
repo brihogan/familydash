@@ -5,24 +5,25 @@ import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 import { paginateSheets } from '../utils/paginateSheets.js';
 
-// Some printers (or print settings) send a job's sheets out last-first. A
+// Some printers (or print settings) print a job in reverse page order. A
 // booklet's cover sheet has to come out first, on the card put on top of the
-// paper, so its sheets can be sent in either order; the choice is remembered
-// in this browser.
+// paper, so the sides can be sent in reverse too; the printer turns them back
+// round. Reversing every side, not just the sheets, matters: a printer that
+// reverses pages prints each sheet's back first, so reversed sheets alone come
+// out of the tray upside down and have to be turned over one by one. Sent fully
+// reversed, the stack comes out in booklet order, ready to fold. The choice is
+// remembered in this browser.
 const COVER_LAST_KEY = 'fd.print.coverLast';
 
-// Put a booklet's sheets of paper in print order: each pair of sides is one
-// sheet, front then back, and the pairs are reversed when the cover goes last.
+// Put a booklet's printed sides in order: as laid out, or every side reversed.
 function orderSheets(doc, coverLast) {
   const sides = [...(doc?.querySelectorAll('.psheet, .sheet2') || [])];
   if (sides.length < 2) return;
   sides.forEach((el, i) => { if (el.dataset.idx === undefined) el.dataset.idx = String(i); });
   sides.sort((a, b) => a.dataset.idx - b.dataset.idx);
-  const pairs = [];
-  for (let i = 0; i < sides.length; i += 2) pairs.push(sides.slice(i, i + 2));
-  if (coverLast) pairs.reverse();
+  if (coverLast) sides.reverse();
   const parent = sides[0].parentNode;
-  for (const pair of pairs) for (const el of pair) parent.appendChild(el);
+  for (const el of sides) parent.appendChild(el);
 }
 
 const PAPER_NAMES = { a5: 'A5', 'half-letter': 'Half Letter (5.5 × 8.5 in)', letter: 'Letter', a4: 'A4', 'letter-2up': 'Letter' };
@@ -118,7 +119,7 @@ export default function PrintReportPage() {
   }, [anyBooklet, laidOut, coverLast]);
   const chooseCoverLast = (v) => { setCoverLast(v); localStorage.setItem(COVER_LAST_KEY, v ? '1' : '0'); };
   const orderNote = coverLast
-    ? 'The middle sheet goes to the printer first and the cover sheet last, for a printer that turns the order round, so card on top of the paper still becomes the cover.'
+    ? 'The pages go to the printer last-first, for a printer that prints in reverse order, so card on top of the paper still becomes the cover and the stack comes out ready to fold.'
     : 'The cover sheet goes to the printer first, so card on top of the paper becomes the cover.';
 
   return (

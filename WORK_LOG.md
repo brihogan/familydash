@@ -6,8 +6,9 @@
 
 Brian's printer sends sheets out last-first, so the card got the middle pages.
 A booklet's report page now has "Cover sheet prints: First | Last" (remembered
-in the browser), which reverses the order of whole sheets, front and back kept
-together.
+in the browser). "Last" sends every side in reverse: the printer reverses pages,
+not sheets, so reversing whole sheets came out with each one upside down in the
+tray. Fully reversed, the stack comes out ready to fold.
 
 ### 2026-12-02 — Cover avatar, and reports named for what is in them
 
