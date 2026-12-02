@@ -504,8 +504,8 @@ describe('a badge with learning pages, as a booklet', () => {
   it('folds into booklets only on two-up paper', async () => {
     const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
     expect(folded.html).toMatch(/data-margin-x="16" data-margin-y="13" data-bind="11" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
-    // a folded badge opens with its own front cover: the badge, its name, level and whose it is
-    expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p><p class="who">${kid.name}</p>`));
+    // a folded badge opens with its own front cover: the badge, its name, level, and whose it is with their avatar
+    expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p><p class="who"><span class="av" style="background:[^"]+">[^<]+</span><span class="nm">${kid.name}</span></p></article>`));
     expect(folded.html.indexOf('<article class="bk-front"')).toBeLessThan(folded.html.indexOf('<article class="sheet bk-cover"'));
 
     // awards have no learning pages, and still fold: a pack's awards share one booklet
@@ -528,6 +528,15 @@ describe('a badge with learning pages, as a booklet', () => {
     const { buildPacks } = await import('../src/services/badgePrint/packs.js');
     const rows = [...buildPacks(db, kid.id).packs.get(badge.id).must];
     expect(rows[0].ai_mode).toBe('know');
+  });
+
+  it('names a report after what is in it, so a saved PDF is called that too', async () => {
+    const { badge, html } = await make({ paper: 'letter-2up', fold: true }, async () => page('A page'));
+    const row = db.prepare('SELECT title FROM print_reports ORDER BY id DESC LIMIT 1').get();
+    expect(row.title).toBe(`${badge.name} for ${kid.name}`);
+    expect(html).toContain(`<title>${badge.name} for ${kid.name}</title>`);
+    const cat = await request(app).post('/api/print/reports').set(as(fam.parentToken)).send({ kind: 'catalog', options: {} });
+    expect((await request(app).get(`/api/print/reports/${cat.body.id}`).set(as(fam.parentToken))).body.title).toBe('Catalogue');
   });
 
   it('keeps the model\'s question, and drops an empty one', () => {

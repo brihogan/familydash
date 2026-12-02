@@ -45,7 +45,7 @@ function subject(req, userId) {
   if (!Number.isInteger(id)) throw fail(400, 'Choose who this is for.');
   assertSameFamily(id, req.user.familyId);
   if (req.user.role !== 'parent' && req.user.userId !== id) throw fail(403, 'You can only print your own badges.');
-  return db.prepare('SELECT id, name, badge_level FROM users WHERE id = ?').get(id);
+  return db.prepare('SELECT id, name, badge_level, avatar_emoji, avatar_color FROM users WHERE id = ?').get(id);
 }
 
 const optionsSchema = z.object({

@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Cover avatar, and reports named for what is in them
+
+A booklet's front cover drops the description (back on the contents page) and
+shows whose it is as a pill with their avatar. Reports are named "Orienteering
+for Brian", "Awards for Brian" or "Catalogue", and that name is the page title
+while a report is open, so a PDF saved from the browser gets it as its file name.
+
 ### 2026-12-02 — Booklet or loose sheets, and a front cover
 
 The Print page chooses Booklet (one badge, or every award together, folded)

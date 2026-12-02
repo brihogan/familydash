@@ -64,6 +64,19 @@ export function renderCatalog(db, o) {
   }, { lib: loadLibrary(db), imgSrc: imageResolver() });
 }
 
+// What a person's report is called: in the reports list, and as the page's
+// title, which a browser offers as the file name when printing to PDF.
+//   one badge    "Orienteering for Brian"     awards only  "Awards for Brian"
+//   anything else "Brian's badges"
+function packTitle(person, built) {
+  const items = built.items || [];
+  const badges = items.filter((i) => !i.isAward), awards = items.filter((i) => i.isAward);
+  if (badges.length === 1 && !awards.length) return `${badges[0].name} for ${person.name}`;
+  if (!badges.length && awards.length === 1) return `${awards[0].name} for ${person.name}`;
+  if (!badges.length && awards.length) return `Awards for ${person.name}`;
+  return `${person.name}'s badges`;
+}
+
 function renderPack(db, person, o, built) {
   const opts = clean(o);
   const lib = loadLibrary(db);
@@ -72,9 +85,10 @@ function renderPack(db, person, o, built) {
     : undefined;
   return renderHandbook({
     mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines, punch: opts.punch,
+    avatar: person.avatar_emoji || '', 'avatar-color': person.avatar_color || '',
     // Each badge folded into its own booklet (the report page imposes it); a pack's awards share one.
     fold: opts.fold,
-    title: `${person.name}'s badges`,
+    title: packTitle(person, built),
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',
     guide: opts.includeTeaching && opts.guide !== 'none' ? opts.guide : '',
@@ -146,7 +160,7 @@ export function createCatalogReport(db, { familyId, createdBy, options }) {
   const out = renderCatalog(db, opts);
   return insert(db, {
     family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'catalog',
-    title: opts.area ? `Catalogue — ${opts.area.replace(/^Discover (the )?/, '')}` : 'Badge catalogue',
+    title: opts.area ? `Catalogue — ${opts.area.replace(/^Discover (the )?/, '')}` : 'Catalogue',
     options: JSON.stringify(opts), status: 'ready', progress_total: 0, html: out.html,
     // A booklet's sheet of Letter carries four pages; otherwise a leaf carries two.
     notes: JSON.stringify([opts.fold
@@ -165,7 +179,7 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
   const opts = clean(options);
   const built = buildPacks(db, person.id, opts.taskSetIds);
   if (!built.packs.size) throw Object.assign(new Error('Nothing to print — no badges or awards are selected.'), { status: 400 });
-  const title = `${person.name}'s badges${opts.includeTeaching ? ' with learning pages' : ''}`;
+  const title = packTitle(person, built);
   const notes = [...built.callouts];
 
   if (!opts.includeTeaching) {

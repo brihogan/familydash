@@ -75,6 +75,9 @@ export function renderHandbook(opts = {}, data = {}) {
   const LEVEL     = arg('level', 'level1');
   const BADGES    = (arg('badges', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const FOR       = arg('for', '');
+  // Whose booklet: their avatar (an emoji on their colour, as in the app) on the front cover.
+  const AVATAR    = arg('avatar', '');
+  const AVATAR_BG = /^#[0-9a-f]{3,8}$/i.test(arg('avatar-color', '')) ? arg('avatar-color', '') : '#a8a29e';
   const LINES     = Number(arg('lines', 0));
   const PICKS     = new Map(); // slug/id -> Set of chosen optional req numbers
   for (const part of (arg('picks', '') || '').split(';').map((x) => x.trim()).filter(Boolean)) {
@@ -771,9 +774,7 @@ export function renderHandbook(opts = {}, data = {}) {
       + `<div class="sheet-head">`
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<div><p class="eyebrow">${esc(cat)} · ${esc(lvl.label)}${FOR ? ' · ' + esc(FOR) : ''}</p>`
-      + `<h2 class="name">${esc(b.name)}</h2>`
-      // folded, the description is on the front cover just before this page
-      + (FOLD_PACK ? '' : `<p class="desc">${esc(b.description || '')}</p>`) + `${notice}</div></div>`
+      + `<h2 class="name">${esc(b.name)}</h2><p class="desc">${esc(b.description || '')}</p>${notice}</div></div>`
       + `<p class="sign">Earned on <span class="rule"></span> Approved by <span class="rule"></span></p>`
       + legend
       + `<table class="bk-toc"><thead><tr><th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th></tr></thead><tbody>`
@@ -810,8 +811,9 @@ export function renderHandbook(opts = {}, data = {}) {
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<h1 class="name">${esc(b.name)}</h1>`
       + `<p class="lvl">${esc(lvl.label)}</p>`
-      + (FOR ? `<p class="who">${esc(FOR)}</p>` : '')
-      + (b.description ? `<p class="desc">${esc(b.description)}</p>` : '')
+      + (FOR ? `<p class="who"><span class="av" style="background:${AVATAR_BG}">`
+          + `${AVATAR ? esc(AVATAR) : esc(FOR.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`
+          + `<span class="nm">${esc(FOR)}</span></p>` : '')
       + `</article>`;
   }
 
@@ -1284,8 +1286,16 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-front .name { margin: 0 0 3mm; font-size: 26pt; font-weight: 600; line-height: 1.08; color: #1c1917; }
   .bk-front .lvl { margin: 0 0 1.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9pt; font-weight: 700;
     letter-spacing: .12em; text-transform: uppercase; color: #57534e; }
-  .bk-front .who { margin: 0 0 8mm; font-size: 13pt; font-style: italic; color: #44403c; }
-  .bk-front .desc { max-width: 88mm; margin: 0; font-size: 9pt; line-height: 1.5; color: #57534e; }
+  .bk-front .lvl { margin-bottom: 6mm; }
+  .bk-front .who {
+    display: inline-flex; align-items: center; gap: 2.6mm; margin: 0; padding: 1.4mm 5mm 1.4mm 1.4mm;
+    border: 0.3mm solid #e7e5e4; border-radius: 20mm; background: #fff;
+  }
+  .bk-front .who .av {
+    display: grid; place-items: center; width: 10mm; height: 10mm; border-radius: 50%; color: #fff;
+    font: 600 15pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", ui-sans-serif, system-ui, sans-serif;
+  }
+  .bk-front .who .nm { font: 600 13pt/1 ui-sans-serif, system-ui, sans-serif; color: #292524; }
 
   /* ── a badge as a booklet (with learning pages): the cover is the contents ── */
   .bk-cover .sheet-head { margin-bottom: 3mm; gap: 4mm; }

@@ -43,6 +43,15 @@ export default function PrintReportPage() {
     return () => { live = false; };
   }, [id]);
 
+  // The report's name is the page's title while it is open, and the frame's:
+  // browsers offer it as the file name when printing to PDF.
+  useEffect(() => {
+    if (!report?.title) return undefined;
+    const was = document.title;
+    document.title = report.title;
+    return () => { document.title = was; };
+  }, [report?.title]);
+
   const print = () => {
     const w = frame.current?.contentWindow;
     if (!w) return;
@@ -64,6 +73,8 @@ export default function PrintReportPage() {
   const several = booklet && !!report?.options?.each;   // one booklet per Area, back to back
   const TOO_THICK = 15;                            // sheets; past this a folded stack will not lie flat or take a staple
   const arrange = () => {
+    const fdoc = frame.current?.contentDocument;
+    if (fdoc && report?.title) fdoc.title = report.title;
     if (duplex) {                                    // the catalogue is already in pages
       if (booklet) setSheets((frame.current?.contentDocument?.querySelectorAll('.sheet2').length || 0) / 2);
       return;
