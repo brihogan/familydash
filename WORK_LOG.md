@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Each award starts a page in the awards booklet
+
+The awards share one booklet strip, so they ran on from each other; each now
+starts a new page (same spacer method as a step per page). Indoor Forts #5,
+which the classifier called bookkeeping, set to make (Action) by hand.
+
 ### 2026-12-02 — Finished steps, an Earn pill, and every step typed
 
 A finished step stays in a booklet's contents, ticked, with "✓ Completed {date} /

@@ -258,7 +258,8 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
 // every browser honours them inside columns (Firefox ignores them), so each of
 // these is pushed down to the top of the next page by a spacer that fills what
 // is left of the one it would have started on.
-const NEW_PAGE = '.bk-front + *, .bk-cover + .bk-step, .bk-step.newpage, .teach-div';
+// (In a booklet the awards share one strip, and each starts a page of its own.)
+const NEW_PAGE = '.bk-front + *, .bk-cover + .bk-step, .bk-step.newpage, .teach-div, .sheet.award ~ .sheet.award';
 
 function forceBreaks(doc, strip, geo) {
   const colH = (geo.h - 2 * geo.my) * PX_PER_MM;
