@@ -13,7 +13,9 @@ const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle
 const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
 const EACH_AREA = '__each__';   // "which badges": every Area, as separate booklets
 const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
-const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain' };
+const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet' };
+// In a booklet the choice is one badge, or every award together.
+const AWARDS = '__awards__';
 
 // How a person likes their pages is a convenience kept on this device; the
 // page works the same if it cannot be read or written.
@@ -61,7 +63,7 @@ export default function PrintPage() {
   const [duplex, setDuplex] = useState(true);       // two-up sheets printed on both sides
   const [punch, setPunch] = useState(true);         // wider binding margin on badge sheets
   const [fold, setFold] = useState(true);           // two-up catalogue as a fold-and-staple booklet
-  const [packFold, setPackFold] = useState(true);   // with learning pages: each badge its own folded booklet
+  const [bookletPick, setBookletPick] = useState(null);   // booklet: a badge's taskSetId, or AWARDS
 
   // a person's pack
   const [personId, setPersonId] = useState(null);
@@ -98,6 +100,9 @@ export default function PrintPage() {
     if (!person) return;
     setPrefs(loadPrefs(person.id));
     setChosen(new Set(person.items.filter((i) => !i.done && !i.unpicked).map((i) => i.taskSetId)));
+    // A booklet starts on the first badge still to do, else the first badge, else the awards.
+    const first = person.items.find((i) => !i.isAward && !i.done && !i.unpicked) || person.items.find((i) => !i.isAward);
+    setBookletPick(first ? first.taskSetId : person.items.some((i) => i.isAward) ? AWARDS : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [personKey]);
 
@@ -121,31 +126,40 @@ export default function PrintPage() {
     return next;
   });
 
+  // Two ways to print a person's badges. A booklet (two-up Letter, folded and
+  // stapled) holds one badge, or every award together. Loose sheets — cut and
+  // stacked, or punched for a binder — take any mix of badges and awards.
+  const asBooklet = paper === 'letter-2up' && prefs.layout !== 'sheets';
+  const awardsBooklet = asBooklet && bookletPick === AWARDS;
   const options = useMemo(() => {
-    const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed;
-    // A badge with learning pages can be folded into its own booklet; the fold
-    // is then the binding, so two-sided and the punch margin no longer apply.
-    const folded = paper === 'letter-2up' && includeTeaching && packFold;
+    const items = person?.items || [];
+    const taskSetIds = !asBooklet ? [...chosen]
+      : bookletPick === AWARDS ? items.filter((i) => i.isAward).map((i) => i.taskSetId)
+      : bookletPick != null ? [bookletPick] : [];
+    // Awards have nothing to teach. In a booklet the fold is the binding, so
+    // two-sided and the punch margin no longer apply.
+    const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed && !awardsBooklet;
     return {
-      paper, taskSetIds: [...chosen], lines: Number(prefs.lines), includeTeaching,
-      fold: folded,
-      duplex: paper === 'letter-2up' && (folded || duplex),
-      punch: folded ? false : punch,
+      paper, taskSetIds, lines: Number(prefs.lines), includeTeaching,
+      fold: asBooklet,
+      duplex: paper === 'letter-2up' && (asBooklet || duplex),
+      punch: asBooklet ? false : punch,
       tone: prefs.tone, guide: prefs.guide, style: prefs.style,
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
     };
-  }, [paper, duplex, punch, packFold, chosen, prefs, overview]);
+  }, [paper, duplex, punch, asBooklet, awardsBooklet, bookletPick, person, chosen, prefs, overview]);
+  const count = options.taskSetIds.length;
 
   // What the learning pages would need written — asked before anyone commits.
   useEffect(() => {
     setEstimate(null);
-    if (!person || !options.includeTeaching || chosen.size === 0) return undefined;
+    if (!person || !options.includeTeaching || options.taskSetIds.length === 0) return undefined;
     let live = true;
     const t = setTimeout(() => {
       printApi.estimate(person.id, options).then((e) => { if (live) setEstimate(e); }).catch(() => {});
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [person, options, chosen]);
+  }, [person, options]);
 
   // While something is being written, keep its progress moving.
   const running = reports.some((r) => r.status === 'running' || r.status === 'queued');
@@ -205,7 +219,7 @@ export default function PrintPage() {
     );
   }
 
-  const picked = person ? person.items.filter((i) => chosen.has(i.taskSetId)) : [];
+  const picked = person ? person.items.filter((i) => options.taskSetIds.includes(i.taskSetId)) : [];
   const incomplete = picked.filter((i) => i.unpicked > 0);
   const teaching = overview.teaching;
 
@@ -291,34 +305,81 @@ export default function PrintPage() {
           </p>
         ) : (
           <>
-            <ul className="divide-y divide-gray-100 dark:divide-gray-700 mb-4">
-              {person.items.map((i) => (
-                <li key={i.taskSetId} className="flex items-center gap-2">
-                  <label className="flex-1 min-w-0 flex items-center gap-3 py-2 cursor-pointer">
-                    <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
-                    <BadgeThumb file={i.imageFile} isAward={i.isAward} />
+            <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 p-0.5 mb-2" role="radiogroup" aria-label="How to print">
+              {[['booklet', 'Booklet'], ['sheets', 'Loose sheets']].map(([k, name]) => {
+                const on = k === 'booklet' ? asBooklet : !asBooklet;
+                return (
+                  <button key={k} type="button" role="radio" aria-checked={on}
+                    onClick={() => { setPref({ layout: k }); if (k === 'booklet') setPaper('letter-2up'); }}
+                    className={`text-sm px-3 py-1 rounded-md transition-colors ${on ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+              {asBooklet
+                ? 'One badge, or all the awards together, printed to fold in half and staple. Letter paper, two pages to a side.'
+                : 'Any badges and awards, as sheets to cut and stack or punch for a binder.'}
+            </p>
+
+            {[['Badges', person.items.filter((i) => !i.isAward)], ['Awards', person.items.filter((i) => i.isAward)]]
+              .filter(([, list]) => list.length).map(([heading, list]) => (
+              <div key={heading} className="mb-4">
+                <div className="flex items-center gap-3 mb-1">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{heading}</h3>
+                  {!asBooklet && (
+                    <span className="text-xs text-gray-400">
+                      <button type="button" className="underline hover:text-brand-600"
+                        onClick={() => setChosen((c) => new Set([...c, ...list.map((i) => i.taskSetId)]))}>All</button>
+                      {' · '}
+                      <button type="button" className="underline hover:text-brand-600"
+                        onClick={() => setChosen((c) => new Set([...c].filter((id) => !list.some((i) => i.taskSetId === id))))}>None</button>
+                    </span>
+                  )}
+                </div>
+                {asBooklet && heading === 'Awards' ? (
+                  <label className="flex items-start gap-3 py-2 cursor-pointer">
+                    <input type="radio" name="booklet-pick" checked={bookletPick === AWARDS} onChange={() => setBookletPick(AWARDS)} className="accent-brand-500 w-4 h-4 mt-1" />
                     <span className="flex-1 min-w-0">
-                      <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{i.name}</span>
-                      <span className="block text-xs text-gray-400 dark:text-gray-500">
-                        {i.isAward ? 'Award' : 'Badge'} · {shortLevel(i.level)}
-                        {i.done ? ' · finished' : i.stepCount ? ` · ${i.completedCount} of ${i.stepCount} done` : ''}
-                      </span>
+                      <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">All {list.length} award{list.length === 1 ? '' : 's'}, in one booklet</span>
+                      <span className="block text-xs text-gray-400 dark:text-gray-500">{list.map((i) => i.name).join(' · ')}</span>
                     </span>
                   </label>
-                  {i.unpicked > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPicking(i)}
-                      title={`Choose ${person.name}’s optionals for ${i.name}`}
-                      className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
-                    >
-                      {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
-                      <span className="ml-1" aria-hidden="true">›</span>
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                ) : (
+                  <ul className="divide-y divide-gray-100 dark:divide-gray-700">
+                    {list.map((i) => (
+                      <li key={i.taskSetId} className="flex items-center gap-2">
+                        <label className="flex-1 min-w-0 flex items-center gap-3 py-2 cursor-pointer">
+                          {asBooklet
+                            ? <input type="radio" name="booklet-pick" checked={bookletPick === i.taskSetId} onChange={() => setBookletPick(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
+                            : <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />}
+                          <BadgeThumb file={i.imageFile} isAward={i.isAward} />
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{i.name}</span>
+                            <span className="block text-xs text-gray-400 dark:text-gray-500">
+                              {i.isAward ? 'Award' : 'Badge'} · {shortLevel(i.level)}
+                              {i.done ? ' · finished' : i.stepCount ? ` · ${i.completedCount} of ${i.stepCount} done` : ''}
+                            </span>
+                          </span>
+                        </label>
+                        {i.unpicked > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPicking(i)}
+                            title={`Choose ${person.name}’s optionals for ${i.name}`}
+                            className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
+                          >
+                            {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
+                            <span className="ml-1" aria-hidden="true">›</span>
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
 
             {incomplete.length > 0 && (
               <div className="mb-4 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-300">
@@ -345,15 +406,11 @@ export default function PrintPage() {
                 <Select value={String(prefs.lines)} onChange={(v) => setPref({ lines: Number(v) })}
                   options={{ 0: 'None', 1: '1 line', 2: '2 lines', 3: '3 lines', 4: '4 lines' }} />
               </div>
-              <div>
-                <span className={label}>Paper</span>
-                <Select value={paper} onChange={setPaper} options={PAPER} />
-              </div>
-              {paper === 'letter-2up' && options.includeTeaching && (
-                <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Each badge prints as its own booklet: fold its sheets in half and staple the spine. The awards share one booklet.">
-                  <input type="checkbox" checked={packFold} onChange={(e) => setPackFold(e.target.checked)} className="accent-brand-500 w-4 h-4" />
-                  Fold each badge into a booklet
-                </label>
+              {!asBooklet && (
+                <div>
+                  <span className={label}>Paper</span>
+                  <Select value={paper} onChange={setPaper} options={PAPER} />
+                </div>
               )}
               {paper === 'letter-2up' && !options.fold && (
                 <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="After cutting, each half-sheet has page 1 on the front and page 2 on the back. Every badge starts on a new half-sheet.">
@@ -370,12 +427,12 @@ export default function PrintPage() {
             </div>
 
             <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
-              <label className={`flex items-start gap-3 ${teaching.allowed ? 'cursor-pointer' : 'opacity-60'}`}>
+              <label className={`flex items-start gap-3 ${teaching.allowed && !awardsBooklet ? 'cursor-pointer' : 'opacity-60'}`}>
                 <input
                   type="checkbox"
                   className="accent-brand-500 w-4 h-4 mt-0.5"
-                  disabled={!teaching.allowed}
-                  checked={!!prefs.includeTeaching && teaching.allowed}
+                  disabled={!teaching.allowed || awardsBooklet}
+                  checked={options.includeTeaching}
                   onChange={(e) => setPref({ includeTeaching: e.target.checked })}
                 />
                 <span>
@@ -383,7 +440,8 @@ export default function PrintPage() {
                     <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-2 text-brand-500" />Add learning pages
                   </span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">
-                    {teaching.allowed
+                    {awardsBooklet ? 'Awards have no learning pages.'
+                      : teaching.allowed
                       ? 'Each badge opens with its steps as a contents list — tick box, page number, date and initials — then a section for each step that explains the ideas behind it and ends with a question to check what was understood. Written for the level the badge was started at. These take a few minutes the first time and are kept after that.'
                       : teaching.reason}
                   </span>
@@ -405,7 +463,7 @@ export default function PrintPage() {
                     )}
                   </div>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {chosen.size === 0 ? 'Tick a badge above to see what its learning pages would need.'
+                    {count === 0 ? 'Choose a badge above to see what its learning pages would need.'
                       : !estimate ? 'Working out what needs writing…'
                       : estimate.toWrite === 0
                         ? `All ${estimate.requirements} steps already have a learning page in this voice — this will be ready straight away.`
@@ -419,11 +477,13 @@ export default function PrintPage() {
               )}
             </div>
 
-            <button onClick={makePack} disabled={busy === 'pack' || chosen.size === 0 || (options.includeTeaching && running)} className={primary}>
+            <button onClick={makePack} disabled={busy === 'pack' || count === 0 || (options.includeTeaching && running)} className={primary}>
               <FontAwesomeIcon icon={options.includeTeaching ? faWandMagicSparkles : faPrint} className="mr-2" />
               {busy === 'pack' ? 'Working…'
-                : options.includeTeaching ? `Generate ${person.name}’s report`
-                : `Print ${chosen.size} sheet${chosen.size === 1 ? '' : 's'}`}
+                : options.includeTeaching ? `Generate ${person.name}’s ${asBooklet ? 'booklet' : 'report'}`
+                : awardsBooklet ? 'Print the awards booklet'
+                : asBooklet ? 'Print the booklet'
+                : `Print ${count} sheet${count === 1 ? '' : 's'}`}
             </button>
             {options.includeTeaching && running && (
               <span className="ml-3 text-xs text-gray-500 dark:text-gray-400">One report is being written — it has to finish first.</span>

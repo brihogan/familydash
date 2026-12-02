@@ -2,6 +2,15 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Booklet or loose sheets, and a front cover
+
+The Print page chooses Booklet (one badge, or every award together, folded)
+or Loose sheets (any mix, with All · None for badges and for awards). A folded
+badge opens with a front cover on the outermost sheet, which prints first, so
+card on top of the paper becomes the cover; the contents move to page 2. Earlier
+today: folded booklets got a 16mm foredge to trim and an 11mm spine, and wider
+edge tabs.
+
 ### 2026-12-02 — A badge with learning pages prints as a booklet
 
 With learning pages, a badge's sheet becomes its cover: every step as a

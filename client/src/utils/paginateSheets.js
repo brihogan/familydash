@@ -96,7 +96,7 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     break-after: auto; counter-reset: figno;
   }
   .hstrip .sheet { break-before: auto; }
-  .hstrip .teach-div, .hstrip .bk-cover + .bk-step { break-before: column; }
+  .hstrip .teach-div, .hstrip .bk-cover + .bk-step, .hstrip .bk-front + .sheet { break-before: column; }
   .hmeasure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
   @media screen { .psheet { box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
 `;
@@ -127,13 +127,18 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
   const layout = !twoUp ? 'single' : fold ? 'booklet' : duplex ? 'stack' : 'spread';
   const holder = flow.querySelector(':scope > .body') || flow;
 
-  // 1. one group of blocks per badge or award (in a booklet, all the awards together)
+  // 1. one group of blocks per badge or award (in a booklet, all the awards
+  //    together). A booklet's front cover opens its badge's group.
   const groups = [];
+  let prev = null;
   for (const el of [...holder.children]) {
     const award = el.classList.contains('award');
     const joinAwards = fold && award && groups.length && groups[groups.length - 1].award;
-    if ((el.classList.contains('sheet') && !joinAwards) || groups.length === 0) groups.push(Object.assign([], { award }));
+    const afterFront = prev && prev.classList.contains('bk-front');
+    const starts = el.classList.contains('bk-front') || (el.classList.contains('sheet') && !joinAwards && !afterFront);
+    if (starts || groups.length === 0) groups.push(Object.assign([], { award }));
     groups[groups.length - 1].push(el);
+    prev = el;
   }
   if (groups.length === 0) return null;
 
@@ -161,8 +166,13 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
     for (let i = 0; i < count; i++) list.push({ strip, index: i, n: i + 1, of: count, steps, ink });
     if (layout === 'stack' && count % 2) list.push(null);         // the next badge starts on a front
     if (layout === 'booklet') {
-      while (list.length % 4) list.push({ notes: true, n: list.length + 1, ink });
-      booklets.push({ name: blocks[0].querySelector('.name')?.textContent || 'Awards', sheets: list.length / 4 });
+      // Fill to whole sheets with Notes pages; a badge with a front cover gets
+      // a blank back cover as its last page, when there is a page to spare.
+      const spare = (4 - (list.length % 4)) % 4;
+      const backCover = spare > 0 && blocks[0].classList.contains('bk-front');
+      while ((list.length + (backCover ? 1 : 0)) % 4) list.push({ notes: true, n: list.length + 1, ink });
+      if (backCover) list.push({ blank: true, n: list.length + 1 });
+      booklets.push({ name: blocks.award ? 'Awards' : blocks[0].querySelector('.name')?.textContent || 'Badge', sheets: list.length / 4 });
     }
     groupPages.push(list);
   }
@@ -183,7 +193,7 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
       win.append(copy);
       if (p.steps.length) decorate(doc, win, p, geo);
     }
-    if (p) {
+    if (p && !p.blank && !(p.index === 0 && p.strip?.firstElementChild?.classList.contains('bk-front'))) {
       const no = doc.createElement('p');
       no.className = 'pgno';
       no.textContent = layout === 'booklet' ? String(p.n) : `Page ${p.n} of ${p.of}`;

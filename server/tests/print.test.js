@@ -501,14 +501,23 @@ describe('a badge with learning pages, as a booklet', () => {
     expect(html).not.toContain('<aside class="bk-check">');
   });
 
-  it('folds each badge into its own booklet only on two-up paper, and only with learning pages', async () => {
+  it('folds into booklets only on two-up paper', async () => {
     const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
     expect(folded.html).toMatch(/data-margin-x="16" data-margin-y="13" data-bind="11" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
+    // a folded badge opens with its own front cover: the badge, its name, level and whose it is
+    expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p><p class="who">${kid.name}</p>`));
+    expect(folded.html.indexOf('<article class="bk-front"')).toBeLessThan(folded.html.indexOf('<article class="sheet bk-cover"'));
 
+    // awards have no learning pages, and still fold: a pack's awards share one booklet
     const res = await request(app).post('/api/print/reports').set(as(kid.token))
       .send({ kind: 'pack', userId: kid.id, options: { paper: 'letter-2up', fold: true } });
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
-    expect(text).not.toContain('data-fold');                                   // plain sheets stay cut-and-stack
+    expect(text).toContain('data-fold="1"');
+    const other = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'pack', userId: kid.id, options: { paper: 'half-letter', fold: true } });
+    const half = await request(app).get(`/api/print/reports/${other.body.id}/html`).set(as(kid.token));
+    expect(half.text).not.toContain('data-fold');                              // no fold off two-up paper
+    expect(half.text).not.toContain('<article class="bk-front"');              // and no front cover
   });
 
   it('finds a step\'s type by its short title when the enrolled wording has changed since', async () => {

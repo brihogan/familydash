@@ -771,7 +771,9 @@ export function renderHandbook(opts = {}, data = {}) {
       + `<div class="sheet-head">`
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<div><p class="eyebrow">${esc(cat)} · ${esc(lvl.label)}${FOR ? ' · ' + esc(FOR) : ''}</p>`
-      + `<h2 class="name">${esc(b.name)}</h2><p class="desc">${esc(b.description || '')}</p>${notice}</div></div>`
+      + `<h2 class="name">${esc(b.name)}</h2>`
+      // folded, the description is on the front cover just before this page
+      + (FOLD_PACK ? '' : `<p class="desc">${esc(b.description || '')}</p>`) + `${notice}</div></div>`
       + `<p class="sign">Earned on <span class="rule"></span> Approved by <span class="rule"></span></p>`
       + legend
       + `<table class="bk-toc"><thead><tr><th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th></tr></thead><tbody>`
@@ -797,6 +799,20 @@ export function renderHandbook(opts = {}, data = {}) {
       return teachBody(s.e, hue, s.r, { id: s.id, head: headHtml, check });
     });
     return cover + sections.join('');
+  }
+
+  // A folded badge booklet opens with a cover: the badge large, its name, and
+  // whose it is. Page 1 is on the outermost sheet, which prints first, so a
+  // sheet of card on top of the paper becomes the cover.
+  function frontCover(b, lvl, hue, src, cat) {
+    return `<article class="bk-front" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">`
+      + `<p class="eyebrow">${esc(cat)}</p>`
+      + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
+      + `<h1 class="name">${esc(b.name)}</h1>`
+      + `<p class="lvl">${esc(lvl.label)}</p>`
+      + (FOR ? `<p class="who">${esc(FOR)}</p>` : '')
+      + (b.description ? `<p class="desc">${esc(b.description)}</p>` : '')
+      + `</article>`;
   }
 
   function buildWorksheet() {
@@ -842,8 +858,9 @@ export function renderHandbook(opts = {}, data = {}) {
       const hasTeaching = (data.teachLookup || teach.size)
         && [...must.map((r, i) => lookupTeach(b, r, 'req', i)), ...pool.map((r, i) => lookupTeach(b, r, 'opt', i))]
           .some((e) => e && e.kind !== 'none');
-      if (hasTeaching) return bookletFor(b, lvl, { must, pool, hue, src, cat, notice, poolHead });
-      return `<article class="sheet" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">` +
+      const front = FOLD_PACK ? frontCover(b, lvl, hue, src, cat) : '';
+      if (hasTeaching) return front + bookletFor(b, lvl, { must, pool, hue, src, cat, notice, poolHead });
+      return front + `<article class="sheet" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">` +
         `<div class="sheet-head">` +
           (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`) +
           `<div>` +
@@ -1250,6 +1267,25 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .teach-task b { display: block; font-weight: 700; color: #292524; }
   .teach-task span { display: block; font-style: italic; }
+
+  /* ── a folded badge booklet's front cover ── */
+  .bk-front {
+    box-sizing: border-box; height: ${(SHEET.h - 2 * MARGIN_Y - 1).toFixed(1)}mm; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 0 4mm 8mm;
+    break-after: page; page-break-after: always; break-inside: avoid;
+  }
+  .bk-front .eyebrow { margin: 0 0 7mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt; font-weight: 700;
+    letter-spacing: .16em; text-transform: uppercase; color: var(--ink); }
+  .bk-front .art {
+    width: 62mm; height: 62mm; margin: 0 0 8mm; box-sizing: border-box; border-radius: 50%; object-fit: cover;
+    border: 4.2mm solid var(--ring, #d6d3d1); padding: 2.9mm; background: #fff;
+  }
+  .bk-front .art.fallback { display: grid; place-items: center; font-size: 40pt; }
+  .bk-front .name { margin: 0 0 3mm; font-size: 26pt; font-weight: 600; line-height: 1.08; color: #1c1917; }
+  .bk-front .lvl { margin: 0 0 1.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9pt; font-weight: 700;
+    letter-spacing: .12em; text-transform: uppercase; color: #57534e; }
+  .bk-front .who { margin: 0 0 8mm; font-size: 13pt; font-style: italic; color: #44403c; }
+  .bk-front .desc { max-width: 88mm; margin: 0; font-size: 9pt; line-height: 1.5; color: #57534e; }
 
   /* ── a badge as a booklet (with learning pages): the cover is the contents ── */
   .bk-cover .sheet-head { margin-bottom: 3mm; gap: 4mm; }

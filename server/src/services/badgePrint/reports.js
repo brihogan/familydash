@@ -72,8 +72,8 @@ function renderPack(db, person, o, built) {
     : undefined;
   return renderHandbook({
     mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines, punch: opts.punch,
-    // Each badge folded into its own booklet: only once it has learning pages to fill one.
-    fold: opts.fold && opts.includeTeaching,
+    // Each badge folded into its own booklet (the report page imposes it); a pack's awards share one.
+    fold: opts.fold,
     title: `${person.name}'s badges`,
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',
