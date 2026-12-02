@@ -56,8 +56,12 @@ export function renderHandbook(opts = {}, data = {}) {
   // (the left of each page) is wide enough to clear a three-ring hole, which
   // reaches about 17mm in from the paper's edge. Two-sided sheets alternate the
   // edge instead — see client/src/utils/paginateSheets.js, which reads them from the page.
-  const MARGIN_Y = 13, MARGIN_X = 12;
-  const BIND = FOLD_PACK ? 15 : flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
+  // A folded booklet gets its foredge trimmed (the inner sheets creep outward
+  // when the stack is folded, so the centre pages lose the most, up to ⅛″ or so),
+  // and a stapled spine needs far less than a three-hole punch. So the fold is
+  // 11mm and the outer edge 16mm: the same text width as the punch layout.
+  const MARGIN_Y = 13, MARGIN_X = FOLD_PACK ? 16 : 12;
+  const BIND = FOLD_PACK ? 11 : flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
   const FLOW_MARGIN = BIND === MARGIN_X
     ? `${MARGIN_Y}mm ${MARGIN_X}mm` : `${MARGIN_Y}mm ${MARGIN_X}mm ${MARGIN_Y}mm ${BIND}mm`;
   const PER_PAGE  = Number(arg('per-page', 4));

@@ -46,6 +46,9 @@ const PX_PER_MM = 96 / 25.4;
 const LEGACY = { w: 139.7, h: 215.9, mx: 12, my: 13 };
 const LEGACY_PUNCH = 20;
 const TAB_H = 9;           // mm, the numbered tab on a booklet page's outer edge
+// It runs off the page and is wide, with its number toward the inside, so a
+// home printer's unprintable border and a trimmed foredge still leave it showing.
+const TAB_W = 11;
 
 const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
   @page { size: ${w * perSheet}mm ${h}mm; margin: 0; }
@@ -75,10 +78,11 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
   .pgrun span { overflow: hidden; text-overflow: ellipsis; }
   .hwin.back .pgrun { right: auto; left: ${mx}mm; }
   .pgtab {
-    position: absolute; right: 0; width: 6.4mm; height: ${TAB_H}mm; display: grid; place-items: center;
-    border-radius: 1.6mm 0 0 1.6mm; color: #fff; font: 700 7.4pt/1 ui-sans-serif, system-ui, sans-serif;
+    position: absolute; right: 0; box-sizing: border-box; width: ${TAB_W}mm; height: ${TAB_H}mm;
+    display: flex; align-items: center; justify-content: flex-start; padding-left: 2.2mm;
+    border-radius: 1.6mm 0 0 1.6mm; color: #fff; font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif;
   }
-  .hwin.back .pgtab { right: auto; left: 0; border-radius: 0 1.6mm 1.6mm 0; }
+  .hwin.back .pgtab { right: auto; left: 0; justify-content: flex-end; padding: 0 2.2mm 0 0; border-radius: 0 1.6mm 1.6mm 0; }
   .notes h4 { margin: 0 0 3mm; font: 700 7pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em;
     text-transform: uppercase; color: var(--ink, #78716c); }
   .notes i { display: block; height: 7.4mm; border-bottom: 0.25mm solid #e7e5e4; }

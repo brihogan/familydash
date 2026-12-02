@@ -503,7 +503,7 @@ describe('a badge with learning pages, as a booklet', () => {
 
   it('folds each badge into its own booklet only on two-up paper, and only with learning pages', async () => {
     const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
-    expect(folded.html).toMatch(/data-bind="15" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
+    expect(folded.html).toMatch(/data-margin-x="16" data-margin-y="13" data-bind="11" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
 
     const res = await request(app).post('/api/print/reports').set(as(kid.token))
       .send({ kind: 'pack', userId: kid.id, options: { paper: 'letter-2up', fold: true } });
