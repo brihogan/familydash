@@ -48,12 +48,16 @@ export function renderHandbook(opts = {}, data = {}) {
   const PRINT  = TWO_UP ? { w: SHEET.w * 2, h: SHEET.h } : SHEET;
   // The two-up catalogue as a booklet: fold the stack in half and staple the spine.
   const FOLD   = TWO_UP && flag('fold') && MODE === 'catalog';
+  // A person's badges, each folded into its own booklet. The pages flow, so the
+  // report page does the imposing (client/src/utils/paginateSheets.js); here it
+  // only sets the margins: the fold is every page's binding edge.
+  const FOLD_PACK = TWO_UP && flag('fold') && MODE === 'worksheet';
   // Margins of the flowing sheets. With room for a hole punch, the binding edge
   // (the left of each page) is wide enough to clear a three-ring hole, which
   // reaches about 17mm in from the paper's edge. Two-sided sheets alternate the
   // edge instead — see client/src/utils/paginateSheets.js, which reads them from the page.
   const MARGIN_Y = 13, MARGIN_X = 12;
-  const BIND = flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
+  const BIND = FOLD_PACK ? 15 : flag('punch') && MODE === 'worksheet' ? 20 : MARGIN_X;
   const FLOW_MARGIN = BIND === MARGIN_X
     ? `${MARGIN_Y}mm ${MARGIN_X}mm` : `${MARGIN_Y}mm ${MARGIN_X}mm ${MARGIN_Y}mm ${BIND}mm`;
   const PER_PAGE  = Number(arg('per-page', 4));
@@ -544,7 +548,7 @@ export function renderHandbook(opts = {}, data = {}) {
       + `${text ? `<span>${esc(text)}</span>` : ''}</blockquote>`;
   }
 
-  function teachBody(e, hue, row) {
+  function teachBody(e, hue, row, bk = null) {
     const asides = e.asides || [];
     const paras  = e.body || [];
     const at = (i) => asides.filter((a) => (a.after ?? -1) === i).map(aside).join('');
@@ -561,6 +565,11 @@ export function renderHandbook(opts = {}, data = {}) {
       ? `<p class="stamp">Checked ${esc(e.checked)}. Days, prices and opening times change —`
         + ` look it up or call before you drive out.</p>`
       : '';
+    // In a booklet the section opens with its step (see bookletFor) and ends with a question.
+    if (bk) {
+      return `<article class="teach bk-step" id="${bk.id}" style="--ink:${hue.ink};--wash:${hue.wash}">`
+        + bk.head + body + figs + lists + sk + tail + stamp + bk.check + `</article>`;
+    }
     return `<article class="teach" style="--ink:${hue.ink};--wash:${hue.wash}">`
       + `<p class="teach-eyebrow">${esc(e.eyebrow || 'Learn about it')}</p>`
       + `<h3 class="teach-h">${esc(fillName(e.title))}</h3>` + taskQuote(row)
@@ -702,6 +711,90 @@ export function renderHandbook(opts = {}, data = {}) {
       + `</article>`;
   }
 
+  // ── a badge with learning pages, as a booklet ──────────────────────────────
+  // The sheet becomes the cover: the badge, the sign-off, then every step as a
+  // contents list — tick box, step number and type, title, the page its
+  // learning section starts on, and room for a date and initials. Each
+  // learning section then opens with its step and ends with a question. The
+  // page numbers are filled in by the report page once the text is laid out
+  // (client/src/utils/paginateSheets.js), which also adds a running head and a
+  // numbered tab on the outer edge.
+  const STEP_TYPES = {
+    learn:  { label: 'Learn',  hint: 'read & find out', c: '#1d4ed8', bg: '#eff6ff',
+      svg: '<path d="M8 4.2C6.3 3 4.2 2.8 2 3.4v9.2c2.2-.6 4.3-.4 6 .8 1.7-1.2 3.8-1.4 6-.8V3.4c-2.2-.6-4.3-.4-6 .8zM8 4.2v9.2"/>' },
+    action: { label: 'Action', hint: 'hands-on', c: '#b45309', bg: '#fffbeb',
+      svg: '<path d="M10.6 2.1a3.4 3.4 0 0 0-4 4.5L2.4 10.8a1.35 1.35 0 0 0 1.9 1.9l4.2-4.2a3.4 3.4 0 0 0 4.5-4l-2.1 2.1-1.9-.5-.5-1.9z"/>' },
+    visit:  { label: 'Visit',  hint: 'get out there', c: '#be123c', bg: '#fff1f2',
+      svg: '<path d="M8 14.2s4.6-4.2 4.6-7.6a4.6 4.6 0 0 0-9.2 0c0 3.4 4.6 7.6 4.6 7.6z"/><circle cx="8" cy="6.5" r="1.7"/>' },
+    share:  { label: 'Share',  hint: 'with people', c: '#6d28d9', bg: '#f5f3ff',
+      svg: '<path d="M2 3h8.5v5.6H5.2L2 11z M12.4 5.6H14v6.6l-2.4-2H7.4V9.8"/>' },
+  };
+  // The library's finer classification (scripts/classifyBadgeSteps.js) folded into four.
+  const TYPE_OF_MODE = { know: 'learn', media: 'learn', make: 'action', do: 'action', go: 'visit', social: 'share' };
+  const typeOf = (r) => TYPE_OF_MODE[r && r.ai_mode] || null;
+  const typeColours = (t) => (MONO || !t ? { c: '#57534e', bg: '#f5f5f4' } : STEP_TYPES[t]);
+  const stepPill = (t, n) => {
+    const { c, bg } = typeColours(t);
+    return `<span class="ip${t ? '' : ' plain'}" style="--pc:${c};--pb:${bg}">${n ? `<span class="pn">${n}</span>` : ''}`
+      + (t ? `<svg viewBox="0 0 16 16" aria-label="${STEP_TYPES[t].label}">${STEP_TYPES[t].svg}</svg>` : '') + `</span>`;
+  };
+  // The name a step goes by: its short title, or its own words when it has none.
+  const stepTitle = (r) => {
+    const short = String(r.short_text || '').trim();
+    const first = short || (stepTextBlocks(String(r.text || '')).find((x) => x.type === 'p')?.text || String(r.text || ''));
+    return first.replace(/\s+/g, ' ').trim().replace(/[.。]$/, '');
+  };
+  const sameWords = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+  function bookletFor(b, lvl, { must, pool, hue, src, cat, notice, poolHead }) {
+    const steps = [
+      ...must.map((r, i) => ({ r, group: 'Everyone does this', e: lookupTeach(b, r, 'req', i) })),
+      ...pool.map((r, i) => ({ r, group: FOR ? `${FOR} chose this` : 'You chose this', e: lookupTeach(b, r, 'opt', i) })),
+    ].map((s, i) => ({ ...s, n: i + 1, type: typeOf(s.r), title: stepTitle(s.r), id: `st-${b.id}-${i + 1}`, teach: !!(s.e && s.e.kind !== 'none') }));
+    const used = [...new Set(steps.map((s) => s.type).filter(Boolean))];
+    const legend = used.length
+      ? `<div class="bk-legend">${Object.keys(STEP_TYPES).filter((k) => used.includes(k)).map((k) =>
+        `<span class="it">${stepPill(k)}<span><b style="color:${typeColours(k).c}">${STEP_TYPES[k].label}</b>`
+        + `<small>${STEP_TYPES[k].hint}</small></span></span>`).join('')}</div>`
+      : '';
+    const row = (s) => `<tr><td><div class="row"><span class="box${s.r.done ? ' done' : ''}"></span>${stepPill(s.type, s.n)}`
+      + `<span class="st">${esc(s.title)}</span></div></td>`
+      + `<td class="pg"${s.teach ? ` data-goto="${s.id}"` : ''}>${s.teach ? '' : '–'}</td>`
+      + `<td class="gap wide"></td><td class="d"></td><td class="gap"></td><td class="i"></td></tr>`;
+    const head = (t) => `<tr class="grp"><td colspan="6"><h3 class="req-h">${t}</h3></td></tr>`;
+    const nMust = must.length;
+    const cover = `<article class="sheet bk-cover" data-steps="${steps.length}" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">`
+      + `<div class="sheet-head">`
+      + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
+      + `<div><p class="eyebrow">${esc(cat)} · ${esc(lvl.label)}${FOR ? ' · ' + esc(FOR) : ''}</p>`
+      + `<h2 class="name">${esc(b.name)}</h2><p class="desc">${esc(b.description || '')}</p>${notice}</div></div>`
+      + `<p class="sign">Earned on <span class="rule"></span> Approved by <span class="rule"></span></p>`
+      + legend
+      + `<table class="bk-toc"><thead><tr><th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th></tr></thead><tbody>`
+      + (nMust ? head('Everyone does this') + steps.slice(0, nMust).map(row).join('') : '')
+      + (steps.length > nMust ? head(poolHead) + steps.slice(nMust).map(row).join('') : '')
+      + `</tbody></table></article>`;
+
+    const sections = steps.filter((s) => s.teach).map((s) => {
+      const t = s.type ? STEP_TYPES[s.type] : null;
+      const text = String(s.r.text || '').trim();
+      const full = sameWords(text, s.title) ? '' : `<span class="full">${esc(text)}</span>`;
+      const headHtml = `<header class="bk-sec" data-step-head="${s.n}" data-short="${esc(s.title)}" data-colour="${typeColours(s.type).c}">`
+        + `<div class="eb" style="--pc:${typeColours(s.type).c}">${stepPill(s.type, s.n)}`
+        + (t ? `<span class="ty">${t.label}</span><span>· ${esc(s.group)}</span>` : `<span>${esc(s.group)}</span>`)
+        + `<span class="rule"></span></div>`
+        + `<h3>${esc(fillName(s.e.title))}</h3>`
+        + `<div class="bk-task"><span class="box${s.r.done ? ' done' : ''}"></span><div><b>${esc(s.title)}</b>${full}</div></div></header>`;
+      const check = s.e.check
+        ? `<aside class="bk-check"><p class="h"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/>`
+          + `<path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5M8 11.6v.1"/></svg>Check yourself</p>`
+          + `<p class="q">${esc(fillName(s.e.check))}</p><i></i><i></i><i></i></aside>`
+        : '';
+      return teachBody(s.e, hue, s.r, { id: s.id, head: headHtml, check });
+    });
+    return cover + sections.join('');
+  }
+
   function buildWorksheet() {
     const defaultLvl = LEVELS.find((l) => l.key === LEVEL) || LEVELS[1];
     const blocks = badges.map((b) => {
@@ -738,6 +831,14 @@ export function renderHandbook(opts = {}, data = {}) {
         : unavailable && !pack
         ? `<p class="notice">This badge doesn't run at ${esc(lvl.label)} — it's offered at ${esc(offered.map((l) => l.label.replace('Level ', '')).join(', ') || 'no levels yet')}.</p>`
         : '';
+      const poolHead = picked
+        ? `The ${pool.length} ${FOR ? esc(FOR) + ' chose' : 'you chose'}`
+        : (pick ? `Then pick ${pick} of these` : 'Then choose from these');
+      // With learning pages, the badge prints as a booklet: contents first, then the learning.
+      const hasTeaching = (data.teachLookup || teach.size)
+        && [...must.map((r, i) => lookupTeach(b, r, 'req', i)), ...pool.map((r, i) => lookupTeach(b, r, 'opt', i))]
+          .some((e) => e && e.kind !== 'none');
+      if (hasTeaching) return bookletFor(b, lvl, { must, pool, hue, src, cat, notice, poolHead });
       return `<article class="sheet" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">` +
         `<div class="sheet-head">` +
           (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`) +
@@ -768,7 +869,8 @@ export function renderHandbook(opts = {}, data = {}) {
     // of optionals says so in its own header.
     pages.push(
       `<section class="page recto flow${TWO_UP ? ' twoup' : ''}" data-page-w="${SHEET.w}" data-page-h="${SHEET.h}"`
-      + ` data-margin-x="${MARGIN_X}" data-margin-y="${MARGIN_Y}" data-bind="${BIND}"${TWO_UP ? ' data-two-up="1"' : ''}>`
+      + ` data-margin-x="${MARGIN_X}" data-margin-y="${MARGIN_Y}" data-bind="${BIND}"${TWO_UP ? ' data-two-up="1"' : ''}`
+      + `${FOLD_PACK ? ' data-fold="1"' : ''}>`
       + `<div class="body">${blocks.join('')}</div></section>`
     );
   }
@@ -1144,6 +1246,61 @@ export function renderHandbook(opts = {}, data = {}) {
   }
   .teach-task b { display: block; font-weight: 700; color: #292524; }
   .teach-task span { display: block; font-style: italic; }
+
+  /* ── a badge as a booklet (with learning pages): the cover is the contents ── */
+  .bk-cover .sheet-head { margin-bottom: 3mm; gap: 4mm; }
+  .bk-cover .art { width: 25mm; height: 25mm; border-width: 1.7mm; padding: 1.2mm; }
+  .bk-cover .desc { font-size: 8.2pt; line-height: 1.36; }
+  .bk-cover .sign { margin-bottom: 3.4mm; }
+  .bk-cover + .bk-step { break-before: page; page-break-before: always; }
+  .ip {
+    display: inline-flex; align-items: center; justify-content: space-between; flex: none; box-sizing: border-box;
+    width: 11.4mm; height: 5mm; padding: 0 1.2mm 0 1.8mm; border-radius: 10mm; vertical-align: middle;
+    border: 0.2mm solid color-mix(in srgb, var(--pc) 30%, white); background: var(--pb); color: var(--pc);
+    font: 700 6.8pt/1 ui-sans-serif, system-ui, sans-serif;
+  }
+  .ip.plain { justify-content: center; padding: 0; }
+  .ip:not(:has(.pn)) { width: 6.2mm; height: 6.2mm; justify-content: center; padding: 0; }
+  .ip svg { width: 3.6mm; height: 3.6mm; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
+    stroke-linejoin: round; stroke-linecap: round; }
+  .bk-legend { display: flex; justify-content: space-between; gap: 2mm; margin: 0 0 2.6mm; padding: 1.6mm 2.4mm;
+    background: #fafaf9; border-radius: 1.4mm; }
+  .bk-legend .it { display: flex; align-items: center; gap: 1.4mm; }
+  .bk-legend b { display: block; font: 700 6.4pt/1.15 ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  .bk-legend small { display: block; font: 400 6.2pt/1.15 ui-sans-serif, system-ui, sans-serif; color: #78716c; }
+  .bk-toc { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .bk-toc th { font: 700 5.6pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase;
+    color: #a8a29e; text-align: left; padding: 0 0 1.4mm; }
+  .bk-toc th:first-child { padding-left: 17.6mm; }
+  .bk-toc th.pg, .bk-toc td.pg { text-align: right; }
+  .bk-toc td { padding: .95mm 0; vertical-align: middle; border-bottom: 0.2mm solid #eeebe7; }
+  .bk-toc tr { break-inside: avoid; }
+  .bk-toc .row { display: flex; align-items: flex-start; gap: 2mm; }
+  .bk-toc .row .box { margin: .6mm 0 0; }
+  .bk-toc .row .ip { margin-top: .05mm; }
+  .bk-toc .st { padding-top: .5mm; font: 600 7.8pt/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: #1c1917; }
+  .bk-toc td.pg { width: 7mm; padding-left: 1mm; font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
+  .bk-toc td.d { width: 12mm; } .bk-toc td.i { width: 8mm; }
+  .bk-toc td.d, .bk-toc td.i { vertical-align: bottom; border-bottom: 0.25mm solid #a8a29e; }
+  .bk-toc td.gap { width: 1.6mm; } .bk-toc td.gap.wide { width: 4.5mm; }
+  .bk-toc tr.grp td { border: 0; padding: 2.2mm 0 .5mm; }
+  .bk-toc tr.grp .req-h { margin: 0; }
+  .bk-sec { break-inside: avoid; break-after: avoid; margin: 0 0 3.6mm; }
+  .bk-sec .eb { display: flex; align-items: center; gap: 2mm; margin: 0 0 2.2mm;
+    font: 700 6.2pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .11em; text-transform: uppercase; color: #a8a29e; }
+  .bk-sec .eb .ty { color: var(--pc); }
+  .bk-sec .eb .rule { flex: 1; border-top: 0.3mm solid var(--ink); opacity: .35; }
+  .bk-sec h3 { margin: 0 0 2.4mm; font-size: 15pt; font-weight: 600; line-height: 1.14; color: #1c1917; }
+  .bk-task { display: flex; gap: 2mm; align-items: flex-start; padding: 2mm 2.4mm; background: var(--wash); border-radius: 1.4mm; }
+  .bk-task .box { width: 3.6mm; height: 3.6mm; margin-top: .1mm; border-color: var(--ink); border-width: .35mm; }
+  .bk-task b { display: block; font: 700 8.2pt/1.3 ui-sans-serif, system-ui, sans-serif; color: #1c1917; }
+  .bk-task .full { display: block; margin-top: .6mm; font: 400 7.2pt/1.4 ui-sans-serif, system-ui, sans-serif; color: #57534e; white-space: pre-line; }
+  .bk-check { break-inside: avoid; margin: 4.5mm 0 2mm; padding: 2.6mm 3mm 3mm; border: 0.3mm dashed var(--ink); border-radius: 1.6mm; }
+  .bk-check .h { display: flex; align-items: center; gap: 1.6mm; margin: 0 0 1.2mm; font: 700 6.4pt/1 ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: .11em; text-transform: uppercase; color: var(--ink); }
+  .bk-check .h svg { width: 3mm; height: 3mm; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .teach .bk-check p.q { margin: 0 0 1mm; font-size: 9pt; font-style: italic; line-height: 1.4; }
+  .bk-check i { display: block; height: 6.4mm; border-bottom: 0.25mm solid #d6d3d1; }
   .fig {
     margin: 3mm 0 4mm; padding: 3.5mm; background: var(--wash); border-radius: 1.5mm;
     break-inside: avoid;
@@ -1217,7 +1374,7 @@ export function renderHandbook(opts = {}, data = {}) {
       width: auto; overflow: visible; columns: 2; column-gap: ${MARGIN_X + BIND}mm; column-fill: auto;
     }
     /* no page-break-before here: it is an alias of break-before and would undo it */
-    .twoup .sheet, .twoup .teach-div { break-before: column; }
+    .twoup .sheet, .twoup .teach-div, .twoup .bk-cover + .bk-step { break-before: column; }
     .twoup .sheet:first-of-type { break-before: auto; }
   }
   /* The catalogue has fixed pages, so two of them sit side by side on each

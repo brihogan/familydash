@@ -24,6 +24,7 @@ export default function PrintReportPage() {
   const [error, setError] = useState('');
   const [paged, setPaged] = useState(false);       // the sheets were laid out into numbered pages
   const [sheets, setSheets] = useState(0);         // sheets of paper in a fold-and-staple booklet
+  const [booklets, setBooklets] = useState([]);    // a person's badges, each folded: [{ name, sheets }]
 
   useEffect(() => {
     let live = true;
@@ -56,7 +57,9 @@ export default function PrintReportPage() {
   // into real pages here: each gets its "Page 2 of 3", and two-up sheets asked
   // for two-sided are arranged so page 2 backs page 1 after the cut. Done from
   // here because the frame itself cannot run script.
-  const sheetsBothSides = twoUp && !duplex && !!report?.options?.duplex;
+  // A person's badges with learning pages, each folded into its own booklet.
+  const packBooklet = twoUp && !duplex && !!report?.options?.fold;
+  const sheetsBothSides = twoUp && !duplex && !!report?.options?.duplex && !packBooklet;
   const booklet = twoUp && duplex && !!report?.options?.fold;
   const several = booklet && !!report?.options?.each;   // one booklet per Area, back to back
   const TOO_THICK = 15;                            // sheets; past this a folded stack will not lie flat or take a staple
@@ -66,7 +69,9 @@ export default function PrintReportPage() {
       return;
     }
     try {
-      setPaged(!!paginateSheets(frame.current?.contentDocument, { duplex: sheetsBothSides, punch: !!report?.options?.punch }));
+      const res = paginateSheets(frame.current?.contentDocument, { duplex: sheetsBothSides, punch: !!report?.options?.punch });
+      setPaged(!!res);
+      if (res?.layout === 'booklet') { setBooklets(res.booklets); setSheets(res.sides / 2); }
     } catch {
       setError(`Could not lay this report out into pages. It will print without page numbers${sheetsBothSides ? ', single-sided' : ''}.`);
     }
@@ -105,8 +110,18 @@ export default function PrintReportPage() {
           {twoUp && duplex && !booklet && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile.</>}
           {booklet && !several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The cover sheet prints first and the middle of the book last: keep the sheets in that order with the cover on the outside, fold the stack in half, and staple along the fold.</>}
           {several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheets</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The booklets come out one after another, each starting with its cover sheet: count off the sheets for each one from the list below, keep them in order with the cover on the outside, fold in half, and staple along the fold.</>}
+          {packBooklet && booklets.length > 0 && <> It prints <b>landscape</b>, two pages to a sheet, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper. Print <b>two-sided, flip on short edge</b>. {booklets.length === 1
+            ? 'The cover sheet prints first and the middle of the booklet last: keep the sheets in that order with the cover on the outside, fold the stack in half, and staple along the fold.'
+            : 'Each badge is its own booklet, one after another, each starting with its cover sheet: count off its sheets from the list below, keep them in order with the cover on the outside, fold in half, and staple along the fold.'}</>}
+          {packBooklet && booklets.some((b) => b.sheets > TOO_THICK) && <span className="text-amber-700 dark:text-amber-400"> {booklets.filter((b) => b.sheets > TOO_THICK).map((b) => b.name).join(', ')} {booklets.filter((b) => b.sheets > TOO_THICK).length === 1 ? 'is' : 'are'} too thick to fold and staple. Make the report again without “Fold each badge into a booklet” to cut and stack instead.</span>}
           {booklet && !several && sheets > TOO_THICK && <span className="text-amber-700 dark:text-amber-400"> That is too thick to fold and staple as one booklet. Make one per Area, or make it again without “Fold into a booklet”.</span>}
         </p>
+      )}
+
+      {packBooklet && booklets.length > 1 && (
+        <ul className="mb-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 space-y-1">
+          {booklets.map((b, i) => <li key={i}>{b.name}: {b.sheets} sheet{b.sheets === 1 ? '' : 's'}</li>)}
+        </ul>
       )}
 
       {(report?.notes || []).length > 0 && html && (

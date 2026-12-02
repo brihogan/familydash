@@ -17,8 +17,8 @@ export function loadLibrary(db) {
       SELECT id, name, slug, category, author, image_file, is_specific, note, source_url,
              level_opt_counts, is_active, description, emoji, is_award, award_type, award_config
       FROM badges ORDER BY id`).all(),
-    levelReqs: db.prepare('SELECT badge_id, level, sort_order, text, short_text FROM badge_level_requirements').all(),
-    optReqs: db.prepare('SELECT badge_id, req_number, text, level, short_text FROM badge_optional_requirements').all(),
+    levelReqs: db.prepare('SELECT badge_id, level, sort_order, text, short_text, ai_mode FROM badge_level_requirements').all(),
+    optReqs: db.prepare('SELECT badge_id, req_number, text, level, short_text, ai_mode FROM badge_optional_requirements').all(),
   };
 }
 
@@ -80,6 +80,21 @@ export function buildPacks(db, userId, taskSetIds = null) {
     WHERE task_step_id = ? AND user_id = ? AND TRIM(COALESCE(input_response, '')) <> ''
     ORDER BY instance ASC, id ASC
   `);
+  // What kind of step it is (know, make, go…), from the library row it came
+  // from: the step keeps the words it was enrolled with, and the library
+  // classifies its own rows. Same wording first; then the same short title;
+  // then a library text the step's text starts with (a later refresh may have
+  // trimmed a sentence off the end).
+  const modeOf = db.prepare(`
+    SELECT ai_mode FROM (
+      SELECT ai_mode, 1 AS k FROM badge_level_requirements    WHERE badge_id = @b AND text = @t
+      UNION ALL SELECT ai_mode, 1 FROM badge_optional_requirements WHERE badge_id = @b AND text = @t
+      UNION ALL SELECT ai_mode, 2 FROM badge_level_requirements    WHERE badge_id = @b AND @s IS NOT NULL AND short_text = @s
+      UNION ALL SELECT ai_mode, 2 FROM badge_optional_requirements WHERE badge_id = @b AND @s IS NOT NULL AND short_text = @s
+      UNION ALL SELECT ai_mode, 3 FROM badge_level_requirements    WHERE badge_id = @b AND length(text) > 20 AND instr(@t, text) = 1
+      UNION ALL SELECT ai_mode, 3 FROM badge_optional_requirements WHERE badge_id = @b AND length(text) > 20 AND instr(@t, text) = 1
+    ) WHERE ai_mode IS NOT NULL ORDER BY k LIMIT 1
+  `);
   const packs = new Map(), callouts = [], rows = [];
   for (const it of items) {
     if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }
@@ -95,6 +110,7 @@ export function buildPacks(db, userId, taskSetIds = null) {
         note: s.done_count ? answersOf.all(s.id, userId).map((a) => a.input_response.trim()).join('\n') : '',
         badgeId: it.badgeId, level: it.level, optional: !!s.is_optional,
       };
+      row.ai_mode = modeOf.get({ b: it.badgeId, t: row.text, s: row.short_text })?.ai_mode || null;
       (s.is_optional ? pool : must).push(row);
       rows.push(row);
     }

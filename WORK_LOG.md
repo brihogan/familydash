@@ -2,6 +2,20 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — A badge with learning pages prints as a booklet
+
+With learning pages, a badge's sheet becomes its cover: every step as a
+contents list (tick box, number-and-type pill, short title, page, date,
+initials), then a section per step headed by its pill, a readable title and
+the step to tick, ending in a "Check yourself" question. The report page fills
+in the page numbers and adds running heads and numbered edge tabs. New
+"Fold each badge into a booklet" for two-up packs (awards share one booklet).
+Data, run on prod: every step classified (`classifyBadgeSteps.js`, $5.90),
+short titles for the 9,931 long steps without one (new `generateShortText.mjs`,
+Haiku 5.5, $0.20, also written to the seed by `applyShortTextToSeed.mjs`),
+and a question for each cached learning page (new `addTeachingChecks.mjs`,
+$0.45). Not deployed: needs an image rebuild.
+
 ### 2026-12-02 — The catalogue as a fold-and-staple booklet
 
 "Fold into a booklet" tick on the catalogue (Letter two-up, on by default):

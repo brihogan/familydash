@@ -15,7 +15,7 @@
 //   2. A page is then a window the size of the page looking at one column of a
 //      copy of that strip, with its number underneath. Pages are numbered
 //      within their badge, because that is how they get filed.
-//   3. The windows go onto paper one of three ways:
+//   3. The windows go onto paper one of four ways:
 //        single  one page per sheet of paper
 //        spread  two-up, single-sided: pages side by side in reading order
 //        stack   two-up, two-sided: cut-and-stack. Every badge is padded to an
@@ -23,16 +23,29 @@
 //                Print flipping on the SHORT edge, cut the stack down the
 //                middle, put the left pile on the right pile. A back side is
 //                mirrored, because turning the paper over swaps its halves.
+//        booklet two-up, two-sided, folded: each badge is its own booklet,
+//                padded with Notes pages to a whole number of sheets (four
+//                pages each). Its outermost sheet prints first, so the sheets
+//                stay in print order: fold the badge's stack in half and
+//                staple the spine. A pack's awards share one booklet.
+//
+// A badge printed as a booklet (render.js, bookletFor) opens with a contents
+// list. Once its strip is laid out, the page each learning section starts on
+// is known, so it is written into the list (data-goto), and every page after
+// the cover gets a running head naming the step it continues and a numbered
+// tab on its outer edge, lower down the page the later the step.
 //
 // The page size and margins come from the report itself (data- attributes on
 // the flowing page, written by server/src/services/badgePrint/render.js).
 // `bind` is the binding-edge margin: the left of a page — or, two-sided, the
 // left of a front and the right of a back, since turning a leaf over puts its
-// holes on the other side.
+// holes on the other side. In a booklet it is the fold: the left of a
+// right-hand (odd) page, the right of a left-hand (even) one.
 const PX_PER_MM = 96 / 25.4;
 // Reports stored before the page carried its own numbers: two-up half-Letter.
 const LEGACY = { w: 139.7, h: 215.9, mx: 12, my: 13 };
 const LEGACY_PUNCH = 20;
+const TAB_H = 9;           // mm, the numbered tab on a booklet page's outer edge
 
 const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
   @page { size: ${w * perSheet}mm ${h}mm; margin: 0; }
@@ -51,6 +64,24 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     font: 400 6.5pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .02em; color: #a8a29e;
   }
   .hwin.back .pgno { right: ${bind}mm; }
+  /* a booklet's folio sits in the outer corner */
+  .hwin.fold .pgno { font-weight: 600; font-size: 7pt; }
+  .hwin.fold.back .pgno { right: auto; left: ${mx}mm; }
+  .pgrun {
+    position: absolute; top: ${(my * 0.42).toFixed(1)}mm; right: ${mx}mm; display: flex; align-items: center; gap: 1.6mm;
+    max-width: ${(w - mx - bind - 4).toFixed(1)}mm; white-space: nowrap; overflow: hidden;
+    font: 600 6.2pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #a8a29e;
+  }
+  .pgrun span { overflow: hidden; text-overflow: ellipsis; }
+  .hwin.back .pgrun { right: auto; left: ${mx}mm; }
+  .pgtab {
+    position: absolute; right: 0; width: 6.4mm; height: ${TAB_H}mm; display: grid; place-items: center;
+    border-radius: 1.6mm 0 0 1.6mm; color: #fff; font: 700 7.4pt/1 ui-sans-serif, system-ui, sans-serif;
+  }
+  .hwin.back .pgtab { right: auto; left: 0; border-radius: 0 1.6mm 1.6mm 0; }
+  .notes h4 { margin: 0 0 3mm; font: 700 7pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em;
+    text-transform: uppercase; color: var(--ink, #78716c); }
+  .notes i { display: block; height: 7.4mm; border-bottom: 0.25mm solid #e7e5e4; }
   /* Keeps the classes of the flowing page it replaces, so the report's own
      styles (fonts, figure numbering) still reach what is inside. */
   .page.flow.hstrip {
@@ -61,7 +92,7 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     break-after: auto; counter-reset: figno;
   }
   .hstrip .sheet { break-before: auto; }
-  .hstrip .teach-div { break-before: column; }
+  .hstrip .teach-div, .hstrip .bk-cover + .bk-step { break-before: column; }
   .hmeasure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
   @media screen { .psheet { box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
 `;
@@ -71,7 +102,8 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
  * @param {{ duplex?: boolean, punch?: boolean }} [opts]
  *   duplex: two-up sheets to be printed on both sides.
  *   punch: only read for older reports that do not carry their own margins.
- * @returns {{ pages: number, sides: number, layout: string } | null}  null if there was nothing to do
+ * @returns {{ pages: number, sides: number, layout: string, booklets: {name: string, sheets: number}[] } | null}
+ *   null if there was nothing to do. `booklets` is filled only for the booklet layout.
  */
 export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
   const flow = doc?.querySelector('.page.flow');
@@ -87,13 +119,16 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
   } else {
     return null;                                     // an older report: it prints as it always did
   }
-  const layout = !twoUp ? 'single' : duplex ? 'stack' : 'spread';
+  const fold = twoUp && d.fold === '1';
+  const layout = !twoUp ? 'single' : fold ? 'booklet' : duplex ? 'stack' : 'spread';
   const holder = flow.querySelector(':scope > .body') || flow;
 
-  // 1. one group of blocks per badge or award
+  // 1. one group of blocks per badge or award (in a booklet, all the awards together)
   const groups = [];
   for (const el of [...holder.children]) {
-    if (el.classList.contains('sheet') || groups.length === 0) groups.push([]);
+    const award = el.classList.contains('award');
+    const joinAwards = fold && award && groups.length && groups[groups.length - 1].award;
+    if ((el.classList.contains('sheet') && !joinAwards) || groups.length === 0) groups.push(Object.assign([], { award }));
     groups[groups.length - 1].push(el);
   }
   if (groups.length === 0) return null;
@@ -108,54 +143,130 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
   measure.className = 'hmeasure';
   doc.body.appendChild(measure);
   const pitch = geo.w * PX_PER_MM, colPx = (geo.w - geo.mx - geo.bind) * PX_PER_MM;
-  const pages = [];                                  // { strip, index, n, of } or null for a blank side
+  const groupPages = [];                             // per group: [{ strip, index, n, of, … } | null for a blank side]
+  const booklets = [];
   for (const blocks of groups) {
     const strip = doc.createElement('section');
     strip.className = 'page flow hstrip';
     for (const b of blocks) strip.appendChild(b);
     measure.appendChild(strip);
     const count = Math.max(1, Math.round((strip.scrollWidth - colPx) / pitch) + 1);
-    for (let i = 0; i < count; i++) pages.push({ strip, index: i, n: i + 1, of: count });
-    if (layout === 'stack' && count % 2) pages.push(null);   // the next badge starts on a front
+    const steps = stepsOf(strip, pitch, geo);
+    const ink = getComputedStyle(blocks[0]).getPropertyValue('--ink').trim();
+    const list = [];
+    for (let i = 0; i < count; i++) list.push({ strip, index: i, n: i + 1, of: count, steps, ink });
+    if (layout === 'stack' && count % 2) list.push(null);         // the next badge starts on a front
+    if (layout === 'booklet') {
+      while (list.length % 4) list.push({ notes: true, n: list.length + 1, ink });
+      booklets.push({ name: blocks[0].querySelector('.name')?.textContent || 'Awards', sheets: list.length / 4 });
+    }
+    groupPages.push(list);
   }
-  const per = layout === 'stack' ? 4 : layout === 'spread' ? 2 : 1;
+  const pages = groupPages.flat();
+  const per = layout === 'stack' || layout === 'booklet' ? 4 : layout === 'spread' ? 2 : 1;
   while (pages.length % per !== 0) pages.push(null);
 
   const windowFor = (p, back) => {
     const win = doc.createElement('div');
-    win.className = back ? 'hwin back' : 'hwin';
-    if (p) {
+    win.className = `hwin${back ? ' back' : ''}${layout === 'booklet' ? ' fold' : ''}`;
+    if (p && p.notes) {
+      win.classList.add('notes');
+      if (p.ink) win.style.setProperty('--ink', p.ink);
+      win.innerHTML = `<h4>Notes</h4>${'<i></i>'.repeat(22)}`;
+    } else if (p) {
       const copy = p.strip.cloneNode(true);
       if (p.index) copy.style.transform = `translateX(-${(p.index * geo.w).toFixed(2)}mm)`;
+      win.append(copy);
+      if (p.steps.length) decorate(doc, win, p, geo);
+    }
+    if (p) {
       const no = doc.createElement('p');
       no.className = 'pgno';
-      no.textContent = `Page ${p.n} of ${p.of}`;
-      win.append(copy, no);
+      no.textContent = layout === 'booklet' ? String(p.n) : `Page ${p.n} of ${p.of}`;
+      win.append(no);
     }
     return win;
   };
-  const sheet = (back, ...ps) => {
+  const sheet = (...wins) => {
     const s = doc.createElement('div');
     s.className = 'psheet';
-    s.append(...ps.map((p) => windowFor(p, back)));
+    s.append(...wins);
     return s;
   };
 
   // 3. onto paper
   const out = doc.createDocumentFragment();
   if (layout === 'single') {
-    for (const p of pages) out.appendChild(sheet(false, p));
+    for (const p of pages) out.appendChild(sheet(windowFor(p, false)));
   } else if (layout === 'spread') {
-    for (let i = 0; i < pages.length; i += 2) out.appendChild(sheet(false, pages[i], pages[i + 1]));
-  } else {
+    for (let i = 0; i < pages.length; i += 2) out.appendChild(sheet(windowFor(pages[i], false), windowFor(pages[i + 1], false)));
+  } else if (layout === 'stack') {
     const half = pages.length / 2;
     for (let k = 0; k < half / 2; k++) {
-      out.appendChild(sheet(false, pages[2 * k], pages[half + 2 * k]));            // front
-      out.appendChild(sheet(true, pages[half + 2 * k + 1], pages[2 * k + 1]));     // back, mirrored
+      out.appendChild(sheet(windowFor(pages[2 * k], false), windowFor(pages[half + 2 * k], false)));               // front
+      out.appendChild(sheet(windowFor(pages[half + 2 * k + 1], true), windowFor(pages[2 * k + 1], true)));         // back, mirrored
+    }
+  } else {
+    // booklet: per badge, outside of the outermost sheet first; even pages are left-hand pages, bound on their right
+    for (const list of groupPages) {
+      const n = list.length;
+      for (let k = 0; k < n / 4; k++) {
+        out.appendChild(sheet(windowFor(list[n - 1 - 2 * k], true), windowFor(list[2 * k], false)));               // outside
+        out.appendChild(sheet(windowFor(list[2 * k + 1], true), windowFor(list[n - 2 - 2 * k], false)));           // inside
+      }
     }
   }
   const sides = out.childElementCount;
   flow.replaceWith(out);
   measure.remove();
-  return { pages: pages.length, sides, layout };
+  return { pages: pages.length, sides, layout, booklets };
+}
+
+// Where each step's learning section starts in a laid-out strip, and its page
+// number written into the contents list.
+function stepsOf(strip, pitch, geo) {
+  const heads = [...strip.querySelectorAll('[data-step-head]')];
+  if (!heads.length) return [];
+  const box = strip.getBoundingClientRect();
+  const total = +(strip.querySelector('[data-steps]')?.dataset.steps || heads.length);
+  const steps = heads.map((h) => {
+    const r = h.getBoundingClientRect();
+    return {
+      n: +h.dataset.stepHead, id: h.parentElement?.id, total,
+      page: Math.floor((r.left - box.left + 1) / pitch),
+      atTop: r.top - box.top < 8 * PX_PER_MM,
+      short: h.dataset.short || '', colour: h.dataset.colour || '#57534e',
+      pill: h.querySelector('.ip')?.outerHTML || '',
+    };
+  });
+  for (const cell of strip.querySelectorAll('[data-goto]')) {
+    const s = steps.find((x) => x.id === cell.dataset.goto);
+    if (s) cell.textContent = String(s.page + 1);
+  }
+  return steps;
+}
+
+// A page after a booklet's cover: a running head naming the step it continues,
+// and a tab on the outer edge for each step on it.
+function decorate(doc, win, p, geo) {
+  const i = p.index;
+  let top = null;
+  for (const s of p.steps) if (s.page < i || (s.page === i && s.atTop)) top = s;
+  if (top && top.page < i) {
+    const run = doc.createElement('div');
+    run.className = 'pgrun';
+    run.innerHTML = `<span></span>${top.pill}`;
+    run.firstChild.textContent = top.short;
+    win.append(run);
+  }
+  const here = p.steps.filter((s) => s === top || s.page === i);
+  for (const s of here) {
+    const total = Math.max(2, s.total);
+    const tab = doc.createElement('div');
+    tab.className = 'pgtab';
+    tab.style.top = `${(geo.my + (s.n - 1) * ((geo.h - 2 * geo.my - TAB_H) / (total - 1))).toFixed(2)}mm`;
+    tab.style.background = s.colour;
+    tab.textContent = String(s.n);
+    win.append(tab);
+  }
 }

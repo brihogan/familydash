@@ -44,7 +44,8 @@ const clean = (o) => ({
   // Two-sided only means something two-up: the report page rearranges the half-pages
   // (client/src/utils/paginateSheets.js); the document itself is the same either way.
   duplex: !!o.duplex && o.paper === 'letter-2up',
-  // The two-up catalogue as a fold-and-staple booklet instead of cut-and-stack.
+  // Two-up as fold-and-staple booklets instead of cut-and-stack: the catalogue,
+  // or a person's badges with learning pages, each badge its own booklet.
   fold: !!o.fold && o.paper === 'letter-2up',
   // Every Area as its own booklet, one after another in a single report.
   each: !!o.each && !!o.fold && o.paper === 'letter-2up',
@@ -71,6 +72,8 @@ function renderPack(db, person, o, built) {
     : undefined;
   return renderHandbook({
     mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines, punch: opts.punch,
+    // Each badge folded into its own booklet: only once it has learning pages to fill one.
+    fold: opts.fold && opts.includeTeaching,
     title: `${person.name}'s badges`,
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',

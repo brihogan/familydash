@@ -79,7 +79,10 @@ export function sanitizeEntry(raw) {
       pose: POSES.includes(a?.pose) ? a.pose : 'point',
       text: str(a?.text, 320),
     })).filter((a) => a.text),
+    // One question printed at the end of the entry, with lines to answer on.
+    check: str(raw.check, 240),
   };
+  if (!entry.check) delete entry.check;
   if (!entry.title || (!entry.body.length && !entry.lists.length)) return { kind: 'none' };
   return entry;
 }
@@ -98,7 +101,8 @@ Return ONE JSON object and nothing else:
   "body": ["1 to 3 paragraphs"],
   "lists": [{ "head": "list heading", "items": [{ "name": "short label", "note": "one or two sentences" }] }],
   "figures": [{ "caption": "what the picture shows", "svg": "<svg viewBox='0 0 460 200' ...>...</svg>" }],
-  "asides": [{ "after": 0, "pose": "wave|point|shrug|hold|peek", "text": "a short remark" }]
+  "asides": [{ "after": 0, "pose": "wave|point|shrug|hold|peek", "text": "a short remark" }],
+  "check": "one question about this page"
 }
 
 Choosing the kind:
@@ -121,6 +125,8 @@ Figures: at most ONE, and only when a diagram genuinely explains something words
 - Start with <svg viewBox='0 0 460 H' xmlns='http://www.w3.org/2000/svg'> with H between 90 and 260. No width or height on the root.
 - Use single quotes for every attribute. Text needs font-size of 9 or more and font-family='ui-sans-serif, system-ui, sans-serif'.
 - Dark ink #44403c for lines and text, #78716c for secondary text, pale fills such as #e7e5e4, #d4e6f4, #f3bf52. Keep it under 3000 characters and check labels do not overlap.
+
+Check: one question printed at the end of the entry, with a few lines to write the answer on. It checks the reader understood THIS page: answerable from what you wrote, in a sentence or two. Not yes/no, not a riddle, not the task itself. Pitch it at the reader's age. Use {{name}} at most once, or not at all.
 
 Asides: 1 or 2 short remarks (under 45 words) spoken by a friendly guide character who is drawn beside the text. "after" is the index of the body paragraph it follows, -1 to come first, 99 to come last. Use {{name}} where the learner's name belongs and {{guide}} for the guide's own name; use {{name}} at most once per entry. The asides carry the personality; the body stays straightforward.`;
 

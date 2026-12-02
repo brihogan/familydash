@@ -61,6 +61,7 @@ export default function PrintPage() {
   const [duplex, setDuplex] = useState(true);       // two-up sheets printed on both sides
   const [punch, setPunch] = useState(true);         // wider binding margin on badge sheets
   const [fold, setFold] = useState(true);           // two-up catalogue as a fold-and-staple booklet
+  const [packFold, setPackFold] = useState(true);   // with learning pages: each badge its own folded booklet
 
   // a person's pack
   const [personId, setPersonId] = useState(null);
@@ -120,14 +121,20 @@ export default function PrintPage() {
     return next;
   });
 
-  const options = useMemo(() => ({
-    paper, taskSetIds: [...chosen], lines: Number(prefs.lines),
-    includeTeaching: !!prefs.includeTeaching && !!overview?.teaching.allowed,
-    duplex: paper === 'letter-2up' && duplex,
-    punch,
-    tone: prefs.tone, guide: prefs.guide, style: prefs.style,
-    guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
-  }), [paper, duplex, punch, chosen, prefs, overview]);
+  const options = useMemo(() => {
+    const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed;
+    // A badge with learning pages can be folded into its own booklet; the fold
+    // is then the binding, so two-sided and the punch margin no longer apply.
+    const folded = paper === 'letter-2up' && includeTeaching && packFold;
+    return {
+      paper, taskSetIds: [...chosen], lines: Number(prefs.lines), includeTeaching,
+      fold: folded,
+      duplex: paper === 'letter-2up' && (folded || duplex),
+      punch: folded ? false : punch,
+      tone: prefs.tone, guide: prefs.guide, style: prefs.style,
+      guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
+    };
+  }, [paper, duplex, punch, packFold, chosen, prefs, overview]);
 
   // What the learning pages would need written — asked before anyone commits.
   useEffect(() => {
@@ -342,16 +349,24 @@ export default function PrintPage() {
                 <span className={label}>Paper</span>
                 <Select value={paper} onChange={setPaper} options={PAPER} />
               </div>
-              {paper === 'letter-2up' && (
+              {paper === 'letter-2up' && options.includeTeaching && (
+                <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Each badge prints as its own booklet: fold its sheets in half and staple the spine. The awards share one booklet.">
+                  <input type="checkbox" checked={packFold} onChange={(e) => setPackFold(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+                  Fold each badge into a booklet
+                </label>
+              )}
+              {paper === 'letter-2up' && !options.fold && (
                 <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="After cutting, each half-sheet has page 1 on the front and page 2 on the back. Every badge starts on a new half-sheet.">
                   <input type="checkbox" checked={duplex} onChange={(e) => setDuplex(e.target.checked)} className="accent-brand-500 w-4 h-4" />
                   Two-sided
                 </label>
               )}
-              <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="A wider margin on the binding edge, so a three-hole punch misses the tick boxes and text.">
-                <input type="checkbox" checked={punch} onChange={(e) => setPunch(e.target.checked)} className="accent-brand-500 w-4 h-4" />
-                Room for hole punch
-              </label>
+              {!options.fold && (
+                <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="A wider margin on the binding edge, so a three-hole punch misses the tick boxes and text.">
+                  <input type="checkbox" checked={punch} onChange={(e) => setPunch(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+                  Room for hole punch
+                </label>
+              )}
             </div>
 
             <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
@@ -369,7 +384,7 @@ export default function PrintPage() {
                   </span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">
                     {teaching.allowed
-                      ? 'Pages after each sheet that explain the ideas behind its steps, written for the level the badge was started at. These take a few minutes the first time and are kept after that.'
+                      ? 'Each badge opens with its steps as a contents list — tick box, page number, date and initials — then a section for each step that explains the ideas behind it and ends with a question to check what was understood. Written for the level the badge was started at. These take a few minutes the first time and are kept after that.'
                       : teaching.reason}
                   </span>
                 </span>
@@ -431,7 +446,7 @@ export default function PrintPage() {
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.title}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         {new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.fold ? ' · booklet' : ''}{r.options?.duplex ? ' · two-sided' : ''}{r.options?.punch ? ' · punch margin' : ''}
+                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.fold ? ' · booklet' : r.options?.duplex ? ' · two-sided' : ''}{r.options?.punch ? ' · punch margin' : ''}
                       </p>
                     </div>
                     {r.status === 'ready' && (

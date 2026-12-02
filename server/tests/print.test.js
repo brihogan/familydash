@@ -203,11 +203,9 @@ describe('learning pages', () => {
     expect(row.status).toBe('ready');
     expect([row.progress_done, row.progress_total]).toEqual([3, 3]);
     expect(calls).toHaveLength(3);
-    expect(row.html).toContain('Learning pages');
-    // headed by the badge's name, with "Learning pages" and whose they are beneath, and the badge again beside it
-    expect(row.html).toContain(`<h3>${badge.name}</h3><p class="teach-sub">Learning pages · ${kid.name}</p></div><`);
-    expect(row.html).toMatch(/<\/p><\/div><(img|div) class="art/);
-    expect(row.html.match(/<blockquote class="teach-task">/g)).toHaveLength(3);        // each section quotes its step
+    // with learning pages the badge is a booklet: its sheet is the contents, then a section per step
+    expect(row.html).toContain('<article class="sheet bk-cover" data-steps="3"');
+    expect(row.html.match(/<header class="bk-sec" data-step-head=/g)).toHaveLength(3);   // each section opens with its step
     expect(row.html).toContain(`Hi ${kid.name}. A tree has roots`);            // {{name}} filled at print time
     expect(row.html).toContain("I'm Gus.");                                    // the guide named itself
     expect(row.html).not.toContain('<script>');                               // the model's SVG was cleaned
@@ -321,7 +319,7 @@ describe('Letter, two-up', () => {
     const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
     expect(text).toContain('@page { size: 279.4mm 215.9mm; margin: 13mm 12mm; }');
     expect(text).toContain('<section class="page recto flow twoup" data-page-w="139.7" data-page-h="215.9"');
-    expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
+    expect(text).toMatch(/\.twoup \.sheet, \.twoup \.teach-div, \.twoup \.bk-cover \+ \.bk-step \{ break-before: column; \}/);   // a badge starts a new half, not a new sheet of paper
   });
 
   it('lays the catalogue out to be printed two-sided, cut down the middle and stacked', async () => {
@@ -457,5 +455,74 @@ describe('room for a hole punch', () => {
     const plain = await make({ paper: 'letter-2up' });
     expect(plain.report.options.punch).toBe(false);
     expect(plain.html).toContain('column-gap: 24mm;');
+  });
+});
+
+describe('a badge with learning pages, as a booklet', () => {
+  const page = (title, extra = {}) => ({ kind: 'learn', eyebrow: 'Learn about it', title, body: ['Roots hold the tree up.'], ...extra });
+  const make = async (options, write) => {
+    const { badge, opts } = seedBadge();
+    db.prepare(`UPDATE badge_level_requirements SET ai_mode = 'know' WHERE badge_id = ?`).run(badge.id);
+    db.prepare(`UPDATE badge_optional_requirements SET ai_mode = 'go' WHERE badge_id = ? AND req_number = 8`).run(badge.id);
+    db.prepare(`UPDATE badge_optional_requirements SET ai_mode = 'make' WHERE badge_id = ? AND req_number = 9`).run(badge.id);
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id,
+      person: { id: kid.id, name: kid.name }, options: { includeTeaching: true, ...options }, write });
+    await r.started;
+    return { badge, html: db.prepare('SELECT html FROM print_reports WHERE id = ?').get(r.id).html };
+  };
+
+  it('opens with every step as a contents list: tick box, number and type, title, page, date and initials', async () => {
+    const { badge, html } = await make({}, async (req) => page(`About ${req.text.slice(0, 12)}`, { check: 'What holds a tree up?' }));
+    const cover = html.slice(html.indexOf('bk-cover'), html.indexOf('</table>'));
+    expect(cover).toContain('Earned on <span class="rule"></span> Approved by');
+    expect(cover).toContain('<th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th>');
+    // the step's short title, its number in a pill with the type's icon, and where its section is
+    expect(cover).toMatch(/<span class="pn">1<\/span><svg viewBox="0 0 16 16" aria-label="Learn">.*<span class="st">Name the parts of a tree<\/span>/);
+    expect(cover).toContain(`data-goto="st-${badge.id}-1"`);
+    expect(cover).toMatch(/aria-label="Visit">.*<span class="st">Visit a tree farm<\/span>/);     // no short title: its own words, no full stop
+    expect(cover).toMatch(/aria-label="Action">.*<span class="st">Draw a tree life cycle<\/span>/);
+    // the key shows only the types on this badge
+    expect(cover).toContain('<b style="color:#1d4ed8">Learn</b>');
+    expect(cover).not.toContain('>Share</b>');
+    // each section: its number and type, the page's own title, the step to tick, and the question at the end
+    expect(html).toContain(`<article class="teach bk-step" id="st-${badge.id}-1"`);
+    expect(html).toMatch(/<span class="ty">Learn<\/span><span>· Everyone does this<\/span>/);
+    expect(html).toMatch(/<div class="bk-task"><span class="box"><\/span><div><b>Name the parts of a tree<\/b><span class="full">Be able to name/);
+    expect(html.match(/<aside class="bk-check">/g)).toHaveLength(3);
+    expect(html).toContain('<p class="q">What holds a tree up?</p>');
+    expect(html).not.toContain('<article class="teach-div"');                                   // the contents replaces the old title page
+  });
+
+  it('lists a step with nothing to teach without a page, and leaves out the question when there is none', async () => {
+    const { html } = await make({}, async (req) => (/farm/.test(req.text) ? { kind: 'none' } : page('A page')));
+    expect(html).toMatch(/<span class="st">Visit a tree farm<\/span><\/div><\/td><td class="pg">–<\/td>/);
+    expect(html.match(/<header class="bk-sec"/g)).toHaveLength(2);
+    expect(html).not.toContain('<aside class="bk-check">');
+  });
+
+  it('folds each badge into its own booklet only on two-up paper, and only with learning pages', async () => {
+    const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
+    expect(folded.html).toMatch(/data-bind="15" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
+
+    const res = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'pack', userId: kid.id, options: { paper: 'letter-2up', fold: true } });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).not.toContain('data-fold');                                   // plain sheets stay cut-and-stack
+  });
+
+  it('finds a step\'s type by its short title when the enrolled wording has changed since', async () => {
+    const { badge, html } = await make({}, async () => page('A page'));
+    expect(html).toContain('aria-label="Learn"');
+    db.prepare(`UPDATE task_steps SET description = description || ' Use a field guide.'
+      WHERE task_set_id IN (SELECT id FROM task_sets WHERE badge_id = ?) AND name = 'Name the parts of a tree'`).run(badge.id);
+    const { buildPacks } = await import('../src/services/badgePrint/packs.js');
+    const rows = [...buildPacks(db, kid.id).packs.get(badge.id).must];
+    expect(rows[0].ai_mode).toBe('know');
+  });
+
+  it('keeps the model\'s question, and drops an empty one', () => {
+    expect(sanitizeEntry(page('T', { check: '  What   holds a tree up? ' })).check).toBe('What holds a tree up?');
+    expect('check' in sanitizeEntry(page('T', { check: '' }))).toBe(false);
   });
 });
