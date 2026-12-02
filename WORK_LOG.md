@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Binder covers
+
+New "Binder covers" on the Print page: pick family members, Letter one a sheet
+or two-up to cut; each cover is the Curiosity Untamed logo, the person's avatar
+large, their name and level (report kind 'covers', renderCovers in reports.js).
+
 ### 2026-12-02 — Guide flavor
 
 "What the guide is like" beside the guide's name (e.g. "extra sweet, says what's

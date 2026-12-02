@@ -21,7 +21,7 @@ import { authenticate } from '../middleware/auth.js';
 import { assertSameFamily } from '../utils/assertions.js';
 import { listPrintable } from '../services/badgePrint/packs.js';
 import {
-  createCatalogReport, createPackReport, estimatePack,
+  createCatalogReport, createPackReport, createCoverReport, estimatePack,
   PAPERS, STYLES, GUIDES, TEACHING_LIMIT, EST_COST_PER_ENTRY, catalogAreas
 } from '../services/badgePrint/reports.js';
 import { teachingConfigured, TONES, TEACHING_MODEL } from '../services/badgePrint/teaching.js';
@@ -108,13 +108,21 @@ router.post('/estimate', (req, res, next) => {
 router.post('/reports', (req, res, next) => {
   try {
     const body = z.object({
-      kind: z.enum(['catalog', 'pack']),
+      kind: z.enum(['catalog', 'pack', 'covers']),
+      userIds: z.array(z.number().int()).max(50).optional(),
       userId: z.number().int().optional(),
       options: optionsSchema.default({}),
     }).parse(req.body);
 
     let id;
-    if (body.kind === 'catalog') {
+    if (body.kind === 'covers') {
+      // Binder covers: anyone in the family a parent picks; a kid only their own.
+      const ids = [...new Set(body.userIds || [])];
+      if (!ids.length) throw fail(400, 'Choose who to print covers for.');
+      const people = ids.map((uid) => subject(req, uid))
+        .map((p) => db.prepare('SELECT id, name, avatar_emoji, avatar_color, badge_level FROM users WHERE id = ?').get(p.id));
+      id = createCoverReport(db, { familyId: req.user.familyId, createdBy: req.user.userId, people, paper: body.options.paper });
+    } else if (body.kind === 'catalog') {
       id = createCatalogReport(db, { familyId: req.user.familyId, createdBy: req.user.userId, options: body.options });
     } else {
       const person = subject(req, body.userId);

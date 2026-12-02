@@ -97,9 +97,11 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
   const booklet = twoUp && duplex && !!report?.options?.fold;
   const several = booklet && !!report?.options?.each;   // one booklet per Area, back to back
   const TOO_THICK = 15;                            // sheets; past this a folded stack will not lie flat or take a staple
+  const covers = report?.kind === 'covers';       // binder covers: already in pages
   const arrange = () => {
     const fdoc = frame.current?.contentDocument;
     if (fdoc && report?.title) fdoc.title = report.title;
+    if (covers) { setLaidOut(true); return; }
     if (duplex) {                                    // the catalogue is already in pages
       if (booklet) setSheets((frame.current?.contentDocument?.querySelectorAll('.sheet2').length || 0) / 2);
       setLaidOut(true);
@@ -142,7 +144,16 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
 
       {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
 
-      {html && (
+      {html && covers && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+          In the print dialog choose paper size <b>Letter</b>, margins <b>None</b>, and turn on <b>Background graphics</b>.
+          {twoUp
+            ? <> It prints <b>landscape</b>, two covers to a sheet: cut down the middle, then slip each into the front of a half-size binder.</>
+            : <> Each cover is a full sheet, to slip into the clear front of a binder.</>}
+        </p>
+      )}
+
+      {html && !covers && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           In the print dialog choose paper size <b>{paper}</b>, margins <b>{duplex || paged ? 'None' : 'Default'}</b>, and turn on{' '}
           <b>Background graphics</b>{duplex && !twoUp ? <>. Print <b>two-sided</b> — the pages are laid out for binding.</> : '.'}

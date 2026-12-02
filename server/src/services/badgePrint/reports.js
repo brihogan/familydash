@@ -249,3 +249,57 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
   })();
   return { id, started };
 }
+
+// ── binder covers ───────────────────────────────────────────────────────────
+// A cover to slip into the clear front of each person's binder: their avatar
+// (emoji on their colour, as in the app) and their name, printed large. One
+// to a sheet of Letter, or two to a landscape sheet to cut in half.
+const coverEsc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LEVEL_LABEL = { preschool: 'Preschool', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3', level4: 'Level 4', level5: 'Level 5' };
+export function renderCovers(people, paper, logo = LOGO) {
+  const half = paper === 'letter-2up';
+  const W = half ? 139.7 : 215.9, H = half ? 215.9 : 279.4;
+  const one = (p) => {
+    const colour = /^#[0-9a-f]{3,8}$/i.test(p.avatar_color || '') ? p.avatar_color : '#a8a29e';
+    const initials = String(p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    return `<section class="cv">${logo ? `<img class="logo" src="${coverEsc(logo)}" alt="Curiosity Untamed">` : ''}<div class="av" style="background:${colour}">`
+      + (p.avatar_emoji ? `<span class="em">${coverEsc(p.avatar_emoji)}</span>` : `<span class="ini">${coverEsc(initials)}</span>`)
+      + `</div><h1>${coverEsc(p.name)}</h1>`
+      + (LEVEL_LABEL[p.badge_level] ? `<p class="lvl">${LEVEL_LABEL[p.badge_level]}</p>` : '') + `</section>`;
+  };
+  const sheets = [];
+  if (half) for (let i = 0; i < people.length; i += 2) sheets.push(one(people[i]) + (people[i + 1] ? one(people[i + 1]) : '<section class="cv"></section>'));
+  else for (const p of people) sheets.push(one(p));
+  const s = half ? 1 : 1.45;          // a full page draws everything larger
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Binder covers</title><style>
+  @page { size: ${half ? '279.4mm 215.9mm' : '215.9mm 279.4mm'}; margin: 0; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; background: #fff; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+  .sheet { display: flex; width: ${half ? 279.4 : 215.9}mm; height: ${H}mm; break-after: page; page-break-after: always; }
+  .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .cv { box-sizing: border-box; width: ${W}mm; height: ${H}mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${(12 * s).toFixed(1)}mm; padding: 20mm 14mm; }
+  .av { width: ${(82 * s).toFixed(1)}mm; height: ${(82 * s).toFixed(1)}mm; border-radius: 50%; display: grid; place-items: center; color: #fff;
+    border: ${(5 * s).toFixed(1)}mm solid #e7e5e4; box-sizing: border-box; }
+  .em { font: ${(132 * s).toFixed(0)}pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  .ini { font: 700 ${(80 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; }
+  .cv { position: relative; }
+  .logo { width: ${(62 * s).toFixed(1)}mm; margin-bottom: -${(2 * s).toFixed(1)}mm; }
+  .lvl { margin: -${(8 * s).toFixed(1)}mm 0 0; font: 700 ${(15 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #57534e; }
+  h1 { margin: 0; font-size: ${(44 * s).toFixed(0)}pt; font-weight: 600; line-height: 1.05; color: #1c1917; text-align: center; overflow-wrap: anywhere; }
+  @media screen { html, body { background: #e9e6e0; } body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
+    .sheet { background: #fff; box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
+  </style></head><body>${sheets.map((x) => `<div class="sheet">${x}</div>`).join('\n')}</body></html>`;
+}
+
+export function createCoverReport(db, { familyId, createdBy, people, paper }) {
+  const p = paper === 'letter-2up' ? 'letter-2up' : 'letter';
+  const html = renderCovers(people, p);
+  const sheets = p === 'letter-2up' ? Math.ceil(people.length / 2) : people.length;
+  return insert(db, {
+    family_id: familyId, created_by: createdBy, subject_user_id: people.length === 1 ? people[0].id : null, kind: 'covers',
+    title: people.length === 1 ? `Binder cover for ${people[0].name}` : 'Binder covers',
+    options: JSON.stringify({ paper: p, userIds: people.map((x) => x.id) }), status: 'ready', progress_total: 0, html,
+    notes: JSON.stringify([`${people.length} cover${people.length === 1 ? '' : 's'} on ${sheets} sheet${sheets === 1 ? '' : 's'} of Letter.`]),
+    finished_at: new Date().toISOString(),
+  });
+}

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
+import { faAddressCard, faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
 import {
   PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
-  orderItems, withGroupOrder, field, primary, label, Select, PrintItemList,
+  orderItems, withGroupOrder, field, primary, label, Select, PrintItemList, PersonPill,
 } from '../components/print/printShared.jsx';
 
 const EACH_AREA = '__each__';   // "which badges": every Area, as separate booklets
@@ -164,6 +164,19 @@ export default function PrintPage() {
     } catch (e) { say(e, 'Could not make the catalogue.'); } finally { setBusy(''); }
   };
 
+  // binder covers
+  const [coverIds, setCoverIds] = useState(new Set());
+  const [coverPaper, setCoverPaper] = useState('letter');
+  const toggleCover = (id) => setCoverIds((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const makeCovers = async () => {
+    setBusy('covers'); setError('');
+    try {
+      const ordered = overview.members.filter((m) => coverIds.has(m.id)).map((m) => m.id);
+      const r = await printApi.create({ kind: 'covers', userIds: ordered, options: { paper: coverPaper } });
+      navigate(`/print/report/${r.id}`);
+    } catch (e) { say(e, 'Could not make the covers.'); } finally { setBusy(''); }
+  };
+
   const makePack = async () => {
     if (!person) return;
     setBusy('pack'); setError('');
@@ -244,6 +257,42 @@ export default function PrintPage() {
             Every Area together is about 39 sheets of paper, too thick to fold and staple. Pick “a booklet each” or one Area, or untick “Fold into a booklet” to cut and stack the whole book.
           </p>
         )}
+      </section>
+
+      {/* ── binder covers ── */}
+      <section className={card}>
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
+          <FontAwesomeIcon icon={faAddressCard} className="mr-2 text-brand-500" />Binder covers
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+          Each person’s avatar and name, printed large, to slip into the clear front of their binder.
+        </p>
+        <div className="flex flex-wrap gap-1.5 mb-3">
+          {overview.members.map((m) => {
+            const on = coverIds.has(m.id);
+            return (
+              <button key={m.id} type="button" onClick={() => toggleCover(m.id)} aria-pressed={on}
+                className={`rounded-full border-2 transition-colors ${on ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30' : 'border-transparent opacity-60 hover:opacity-100'}`}>
+                <PersonPill person={m} />
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <span className={label}>Paper</span>
+            <Select value={coverPaper} onChange={setCoverPaper} options={{ letter: 'Letter — one cover a sheet', 'letter-2up': 'Letter, two-up (cut in half)' }} />
+          </div>
+          <span className="py-2 text-xs text-gray-500 dark:text-gray-400">
+            <button type="button" className="underline hover:text-brand-600" onClick={() => setCoverIds(new Set(overview.members.map((m) => m.id)))}>All</button>
+            {' · '}
+            <button type="button" className="underline hover:text-brand-600" onClick={() => setCoverIds(new Set())}>None</button>
+          </span>
+          <button onClick={makeCovers} disabled={busy === 'covers' || coverIds.size === 0} className={primary}>
+            <FontAwesomeIcon icon={faPrint} className="mr-2" />
+            {busy === 'covers' ? 'Laying them out…' : `Print ${coverIds.size} cover${coverIds.size === 1 ? '' : 's'}`}
+          </button>
+        </div>
       </section>
 
       {/* ── one person's badges and awards ── */}

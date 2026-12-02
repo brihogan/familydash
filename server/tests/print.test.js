@@ -673,3 +673,29 @@ describe('a badge with learning pages, as a booklet', () => {
     expect('check' in sanitizeEntry(page('T', { check: '' }))).toBe(false);
   });
 });
+
+describe('binder covers', () => {
+  it('prints each chosen person\'s avatar and name large, one a sheet or two to cut', async () => {
+    db.prepare(`UPDATE users SET avatar_emoji = '🦊', avatar_color = '#f97316' WHERE id = ?`).run(kid.id);
+    const make = async (token, userIds, paper) => request(app).post('/api/print/reports').set(as(token)).send({ kind: 'covers', userIds, options: { paper } });
+    const one = await make(fam.parentToken, [kid.id, other.id], 'letter');
+    expect(one.status).toBe(201);
+    expect(one.body.title).toBe('Binder covers');
+    const html = (await request(app).get(`/api/print/reports/${one.body.id}/html`).set(as(fam.parentToken))).text;
+    expect(html).toContain('@page { size: 215.9mm 279.4mm; margin: 0; }');
+    expect(html).toContain(`<div class="av" style="background:#f97316"><span class="em">🦊</span></div><h1>${kid.name}</h1><p class="lvl">Level 1</p>`);
+    expect(html).toMatch(/<section class="cv"><img class="logo" src="[^"]*curiosity-untamed\.png"/);
+    expect(html.match(/<div class="sheet">/g)).toHaveLength(2);
+
+    const two = await make(fam.parentToken, [kid.id, other.id, fam.parent.id], 'letter-2up');
+    const html2 = (await request(app).get(`/api/print/reports/${two.body.id}/html`).set(as(fam.parentToken))).text;
+    expect(html2).toContain('@page { size: 279.4mm 215.9mm; margin: 0; }');
+    expect(html2.match(/<div class="sheet">/g)).toHaveLength(2);           // three covers, two to a sheet
+    expect(two.body.notes[0]).toBe('3 covers on 2 sheets of Letter.');
+
+    // a kid prints only their own
+    expect((await make(kid.token, [other.id], 'letter')).status).toBe(403);
+    expect((await make(kid.token, [kid.id], 'letter')).body.title).toBe(`Binder cover for ${kid.name}`);
+  });
+});
+
