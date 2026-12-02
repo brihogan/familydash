@@ -9,6 +9,28 @@ const router = Router();
 
 const LEVEL_ORDER = ['preschool', 'level1', 'level2', 'level3', 'level4', 'level5'];
 
+// Some published badges list a step twice: an optional worded exactly like a
+// required step (Candle Making's #19 is its required #6), or the same optional
+// under two numbers. Choosing one would only repeat a step. So at a given
+// level, the optionals offered leave out any that match a step already
+// required at that level or below, and any repeat of an earlier optional.
+// (Checked across the library: no level is left with fewer optionals than it
+// asks for.)
+const sameStep = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+function withoutDuplicateOptionals(badgeId, level, optionals) {
+  const upto = LEVEL_ORDER.slice(0, LEVEL_ORDER.indexOf(level) + 1);
+  const required = new Set(db.prepare(
+    `SELECT level, text FROM badge_level_requirements WHERE badge_id = ?`
+  ).all(badgeId).filter((r) => upto.includes(r.level)).map((r) => sameStep(r.text)));
+  const seen = new Set();
+  return optionals.filter((o) => {
+    const t = sameStep(o.text);
+    if (required.has(t) || seen.has(t)) return false;
+    seen.add(t);
+    return true;
+  });
+}
+
 // For a requirement/optional row, decide the task_step name + description.
 // When a one-line summary (short_text) exists, it becomes the glanceable name
 // and the full text moves to the description (shown in focus mode / details).
@@ -345,11 +367,11 @@ router.get('/badges/:id', authenticate, (req, res, next) => {
     // level. No level requested (admin view) → return everything.
     let optionals;
     if (levelParam && LEVEL_ORDER.includes(levelParam)) {
-      optionals = db.prepare(
+      optionals = withoutDuplicateOptionals(badgeId, levelParam, db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements
          WHERE badge_id = ? AND (level IS NULL OR level = ?)
          ORDER BY req_number ASC`
-      ).all(badgeId, levelParam);
+      ).all(badgeId, levelParam));
     } else {
       optionals = db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`
@@ -388,11 +410,11 @@ router.get('/badges/:id/optionals', authenticate, (req, res, next) => {
     const levelParam = req.query.level || null;
     let optionals;
     if (levelParam && LEVEL_ORDER.includes(levelParam)) {
-      optionals = db.prepare(
+      optionals = withoutDuplicateOptionals(badgeId, levelParam, db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements
          WHERE badge_id = ? AND (level IS NULL OR level = ?)
          ORDER BY req_number ASC`
-      ).all(badgeId, levelParam);
+      ).all(badgeId, levelParam));
     } else {
       optionals = db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`

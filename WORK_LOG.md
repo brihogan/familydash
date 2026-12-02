@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Optionals that repeat a step are not offered
+
+Some published badges list a step twice (Candle Making's optional #19 is its
+required #6). At a given level the optionals offered now leave out any worded
+like a step already required at or below it, and any repeated optional; 67
+badge-levels affected, none left short of choices.
+
 ### 2026-12-02 — Booklets lay out the same in Firefox
 
 Firefox ignores column breaks and won't split a table across columns, so "start
