@@ -591,6 +591,25 @@ describe('a badge with learning pages, as a booklet', () => {
     expect(buildPacks(db, kid.id).packs.get(badge.id).must[0].ai_mode).toBe('do');   // kept on the step
   });
 
+  it('after the question, keeps track of a counted step, or ticks off a bulleted one', async () => {
+    const { badge, opts } = seedBadge();
+    db.prepare(`UPDATE badge_optional_requirements SET text = 'Try food from at least three different countries.' WHERE id = ?`).run(opts[0]);
+    db.prepare(`UPDATE badge_optional_requirements SET text = ? WHERE id = ?`)
+      .run('Practice the following cuts: • Push Cut – away from you. • Stop Cut – straight down.', opts[1]);
+    db.prepare(`UPDATE badge_level_requirements SET text = 'Spend at least 30 minutes outside.', short_text = NULL WHERE badge_id = ?`).run(badge.id);
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+      options: { includeTeaching: true }, write: async () => page('A page', { check: 'Why?' }) });
+    await r.started;
+    const html = db.prepare('SELECT html FROM print_reports WHERE id = ?').get(r.id).html;
+    // three numbered lines for three countries
+    expect(html).toMatch(/<aside class="bk-track"><p class="h">Keep track · <span>at least three different countries<\/span><\/p><ol>(<li>.*?<\/li>){3}<\/ol>/);
+    // the bullets, each with a box
+    expect(html).toContain('<li><span class="box"></span><span>Push Cut – away from you.</span></li><li><span class="box"></span><span>Stop Cut – straight down.</span></li>');
+    // thirty minutes is not thirty things
+    expect(html.match(/<aside class="bk-track">/g)).toHaveLength(2);
+  });
+
   it('names a report after what is in it, so a saved PDF is called that too', async () => {
     const { badge, html } = await make({ paper: 'letter-2up', fold: true }, async () => page('A page'));
     const row = db.prepare('SELECT title FROM print_reports ORDER BY id DESC LIMIT 1').get();

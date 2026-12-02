@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — "Keep track" after the question, and "Try" steps are Action
+
+After Check yourself, a counted step ("at least three different countries") gets
+that many numbered lines with boxes, and a bulleted step a box per item (not for
+time/distance counts, over ten, or lists of examples). 42 library steps that open
+with a doing verb but were filed as know/media (Food Around the World's "Try
+food…") moved to make/do by scripts/reclassActionSteps.mjs, change list kept.
+
 ### 2026-12-02 — Untick a picked duplicate, Back closes a step, print a badge
 
 An optional already picked is listed even if it repeats a step (`keep` on

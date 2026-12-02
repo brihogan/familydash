@@ -763,6 +763,50 @@ export function renderHandbook(opts = {}, data = {}) {
   };
   const sameWords = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]+/g, '');
 
+  // What a step asks the learner to keep track of, printed after its question:
+  //   a bulleted step  → each item with a box to tick
+  //   a counted step   → that many numbered lines ("at least three different
+  //                      countries"), each with a box
+  // A count of time, distance or amount ("30 minutes", "500 yards") is not a
+  // list of things to fill in, and more than ten is too many lines.
+  const COUNT_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  const COUNT_RE = /\b(?:at least|choose|pick|select|name|list|identify|try|visit|make|read|learn(?: about)?|find|write|draw|collect|interview|cook|plant|play|complete|do|taste|bake|build|create|compare|memori[sz]e)\s+(?:at least\s+)?(\d+|two|three|four|five|six|seven|eight|nine|ten)\b((?:\s+[A-Za-z’'-]+){0,4})/i;
+  const NOT_THINGS = /^(minutes?|hours?|days?|weeks?|months?|years?|times?|yards?|feet|foot|miles?|inch(?:es)?|seconds?|pounds?|cups?|percent|degrees?|meters?|metres?|kilometers?|laps?|nights?|games?|rounds?)$/i;
+  const STOP = /^(and|or|that|which|who|from|for|in|on|to|with|by|at|as|such|like|you|your|each|per|e\.g|they|we|it|there|are|is|was|were|will|can|used|using|made|found)$/i;
+  function trackFor(text) {
+    const blocks = stepTextBlocks(String(text || ''));
+    // A list that follows "examples might include" or "such as" is suggestions, not things to tick.
+    const at = blocks.findIndex((x) => x.type === 'ul');
+    const lead = at > 0 ? blocks.slice(0, at).map((x) => x.text || '').join(' ') : '';
+    const list = at >= 0 && !/\bexamples?\b|such as|might include|e\.g\./i.test(lead.slice(-160)) ? blocks[at] : null;
+    const m = COUNT_RE.exec(String(text || '').replace(/\s+/g, ' '));
+    let n = 0, phrase = '';
+    if (m) {
+      n = COUNT_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
+      const words = m[2].trim().split(/\s+/).filter(Boolean);
+      const kept = [];
+      for (const w of words) {
+        const bare = w.replace(/[.,;:!?)]+$/, '');
+        if (STOP.test(bare) && kept.length) break;
+        kept.push(bare);
+        if (bare !== w) break;                                 // the sentence went on past punctuation
+      }
+      if (/^of$/i.test(kept[0] || '')) kept.splice(0, kept.length, 'of', 'the', 'following');
+      if (!kept.length || NOT_THINGS.test(kept[kept.length - 1]) || NOT_THINGS.test(kept[0])) n = 0;
+      phrase = `${/at least/i.test(m[0]) ? 'at least ' : ''}${m[1]} ${kept.join(' ')}`.trim();
+    }
+    if (list && list.items.length && !(n > list.items.length)) {
+      return { head: n >= 2 && n <= list.items.length ? `Tick ${/at least/i.test(m[0]) ? 'at least ' : ''}${m[1]}` : 'Tick each one', items: list.items };
+    }
+    if (n >= 2 && n <= 10) return { head: phrase, lines: n };
+    return null;
+  }
+  const trackBox = (t) => !t ? '' : `<aside class="bk-track"><p class="h">Keep track · <span>${esc(t.head)}</span></p>`
+    + (t.items
+      ? `<ul>${t.items.map((i) => `<li><span class="box"></span><span>${esc(i)}</span></li>`).join('')}</ul>`
+      : `<ol>${Array.from({ length: t.lines }, (_, i) => `<li><span class="box"></span><span class="n">${i + 1}</span><i></i></li>`).join('')}</ol>`)
+    + `</aside>`;
+
   function bookletFor(b, lvl, { must, pool, hue, src, cat, notice, poolHead }) {
     const steps = [
       ...must.map((r, i) => ({ r, group: 'Everyone does this', e: lookupTeach(b, r, 'req', i) })),
@@ -817,7 +861,7 @@ export function renderHandbook(opts = {}, data = {}) {
           + `<path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5M8 11.6v.1"/></svg>Check yourself</p>`
           + `<p class="q">${esc(fillName(s.e.check))}</p><i></i><i></i><i></i></aside>`
         : '';
-      return teachBody(s.e, hue, s.r, { id: s.id, head: headHtml, check });
+      return teachBody(s.e, hue, s.r, { id: s.id, head: headHtml, check: check + trackBox(trackFor(s.r.text)) });
     });
     return cover + sections.join('');
   }
@@ -1382,6 +1426,17 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-check .h svg { width: 3mm; height: 3mm; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .teach .bk-check p.q { margin: 0 0 1mm; font-size: 9pt; font-style: italic; line-height: 1.4; }
   .bk-check i { display: block; height: 6.4mm; border-bottom: 0.25mm solid #d6d3d1; }
+  .bk-track { break-inside: avoid; margin: 3mm 0 2mm; padding: 2.4mm 3mm 2.6mm; background: var(--wash); border-radius: 1.6mm; }
+  .bk-track .h { margin: 0 0 1.6mm; font: 700 6.4pt/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: .11em; text-transform: uppercase; color: var(--ink); }
+  .bk-track .h span { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 7.4pt; color: #44403c; }
+  .bk-track ul, .bk-track ol { list-style: none; margin: 0; padding: 0; }
+  .bk-track li { display: flex; align-items: flex-end; gap: 2mm; padding: .9mm 0; break-inside: avoid;
+    font: 400 8pt/1.3 ui-sans-serif, system-ui, sans-serif; color: #292524; }
+  .bk-track ul li { align-items: flex-start; }
+  .bk-track ul li .box { margin-top: .3mm; }
+  .bk-track ol li { padding: 1.4mm 0 .4mm; }
+  .bk-track .n { flex: none; width: 3mm; font-weight: 700; color: #a8a29e; text-align: right; }
+  .bk-track ol i { flex: 1; height: 5mm; border-bottom: 0.25mm solid #d6d3d1; }
   .fig {
     margin: 3mm 0 4mm; padding: 3.5mm; background: var(--wash); border-radius: 1.5mm;
     break-inside: avoid;
