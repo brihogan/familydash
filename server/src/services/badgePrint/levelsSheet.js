@@ -10,7 +10,7 @@ export const LEVELS = [
   { key: 'preschool', name: 'Preschool', animal: 'Penguin',   emoji: '🐧', ages: 'Ages 3–5',   color: '#FCA5A5', border: '#EF4444', colorName: 'Red' },
   { key: 'level1',    name: 'Level 1',   animal: 'Otter',     emoji: '🦦', ages: 'Ages 5–8',   color: '#FDE047', border: '#FBBF24', colorName: 'Yellow' },
   { key: 'level2',    name: 'Level 2',   animal: 'Dolphin',   emoji: '🐬', ages: 'Ages 8–11',  color: '#60A5FA', border: '#3B82F6', colorName: 'Blue' },
-  { key: 'level3',    name: 'Level 3',   animal: 'Butterfly', emoji: '🦋', ages: 'Ages 11–14', color: '#86EFAC', border: '#22C55E', colorName: 'Green' },
+  { key: 'level3',    name: 'Level 3',   animal: 'Lizard',    emoji: '🦎', ages: 'Ages 11–14', color: '#86EFAC', border: '#22C55E', colorName: 'Green' },
   { key: 'level4',    name: 'Level 4',   animal: 'Eagle',     emoji: '🦅', ages: 'Ages 14–18', color: '#D1D5DB', border: '#6B7280', colorName: 'Silver' },
   { key: 'level5',    name: 'Level 5',   animal: 'Owl',       emoji: '🦉', ages: 'Adults 18+', color: '#374151', border: '#111827', colorName: 'Charcoal' },
 ];
