@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect, Fragment } from 'react';
+import useBackClose from '../hooks/useBackClose.js';
 import { useIsDark } from '../components/tasks/TaskSetCard.jsx';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faChevronLeft, faChevronDown, faChevronRight, faStickyNote, faBoxArchive, faBoxOpen, faSitemap, faThumbtack, faCircleInfo, faTrash, faExpand, faGripVertical, faArrowDownWideShort, faTableCells, faCircleCheck, faCommentDots, faMagnifyingGlass, faComments } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft, faChevronDown, faChevronRight, faStickyNote, faBoxArchive, faBoxOpen, faSitemap, faThumbtack, faCircleInfo, faTrash, faExpand, faGripVertical, faArrowDownWideShort, faTableCells, faCircleCheck, faCommentDots, faMagnifyingGlass, faComments, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { DndContext, closestCenter, PointerSensor, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -1164,6 +1165,7 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
   // autoOpen: arrived here by following a cross-badge pointer from another
   // conversation (?openStep=), so this step opens straight into focus mode.
   const [focusOpen, setFocusOpen] = useState(autoOpen);
+  useBackClose(focusOpen, () => setFocusOpen(false));   // Back closes the step, staying on the badge
   const inputRef = useRef(null);
 
   const needsInput = !!step.require_input;
@@ -1719,6 +1721,7 @@ function CompletedStepItem({ step, taskSet, onUndo, canUndo, disabled }) {
   const { userId } = useParams();
   const [lightbox, setLightbox] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
+  useBackClose(focusOpen, () => setFocusOpen(false));
   const isBadgeStep = !!taskSet?.badge_id;
   const hasGeneralNotes = !!(step._generalNotes && step._generalNotes.trim());
   const rowClickable = isBadgeStep || !!step.description;
@@ -2361,10 +2364,15 @@ export default function UserTaskDetailPage() {
   // Load optional pool when needed (chevron or shortfall picker). Passes
   // the task set's badge_level so per-level badges (Math) only return the
   // kid's own-level options + NULL-level shared rows.
+  // The optionals already picked are listed even if they repeat a step, so
+  // they can be unticked or swapped (read from a ref: no reload on every tick).
+  const stepsRef = useRef(steps);
+  stepsRef.current = steps;
   const loadOptionalPool = useCallback(async () => {
     if (!taskSet?.badge_id) return;
     try {
-      const data = await badgesApi.getBadgeOptionals(taskSet.badge_id, taskSet.badge_level);
+      const picked = stepsRef.current.filter((s) => s.is_optional && s.badge_opt_req_id).map((s) => s.badge_opt_req_id);
+      const data = await badgesApi.getBadgeOptionals(taskSet.badge_id, taskSet.badge_level, picked);
       setOptionalPool(data.optionals || []);
     } catch {
       setOptionalPool([]);
@@ -3264,6 +3272,17 @@ export default function UserTaskDetailPage() {
                 title="Family progress grid"
               >
                 <FontAwesomeIcon icon={faTableCells} className="text-lg" />
+              </button>
+            )}
+            {taskSet.badge_id != null && (
+              <button
+                type="button"
+                onClick={() => navigate(`/print?for=${userId}&taskSet=${taskSetId}`)}
+                className="w-10 h-10 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                aria-label="Print this badge"
+                title="Print this badge"
+              >
+                <FontAwesomeIcon icon={faPrint} className="text-lg" />
               </button>
             )}
           </div>

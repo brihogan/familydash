@@ -103,6 +103,13 @@ export default function PrintPage() {
     // A booklet starts on the first badge still to do, else the first badge, else the awards.
     const first = person.items.find((i) => !i.isAward && !i.done && !i.unpicked) || person.items.find((i) => !i.isAward);
     setBookletPick(first ? first.taskSetId : person.items.some((i) => i.isAward) ? AWARDS : null);
+    // Sent here from a badge's page (its print button): just that one, in this
+    // person's usual layout — the booklet of it, or the only sheet ticked.
+    const sent = person.items.find((i) => i.taskSetId === Number(params.get('taskSet')));
+    if (sent) {
+      setBookletPick(sent.isAward ? AWARDS : sent.taskSetId);
+      setChosen(new Set([sent.taskSetId]));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [personKey]);
 

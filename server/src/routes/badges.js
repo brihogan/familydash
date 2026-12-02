@@ -15,9 +15,10 @@ const LEVEL_ORDER = ['preschool', 'level1', 'level2', 'level3', 'level4', 'level
 // level, the optionals offered leave out any that match a step already
 // required at that level or below, and any repeat of an earlier optional.
 // (Checked across the library: no level is left with fewer optionals than it
-// asks for.)
+// asks for.) One already picked is still listed (`keep`), so it can be
+// unticked or swapped for another.
 const sameStep = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
-function withoutDuplicateOptionals(badgeId, level, optionals) {
+function withoutDuplicateOptionals(badgeId, level, optionals, keep = new Set()) {
   const upto = LEVEL_ORDER.slice(0, LEVEL_ORDER.indexOf(level) + 1);
   const required = new Set(db.prepare(
     `SELECT level, text FROM badge_level_requirements WHERE badge_id = ?`
@@ -25,6 +26,7 @@ function withoutDuplicateOptionals(badgeId, level, optionals) {
   const seen = new Set();
   return optionals.filter((o) => {
     const t = sameStep(o.text);
+    if (keep.has(o.id)) { seen.add(t); return true; }
     if (required.has(t) || seen.has(t)) return false;
     seen.add(t);
     return true;
@@ -408,13 +410,15 @@ router.get('/badges/:id/optionals', authenticate, (req, res, next) => {
     if (!badge) return res.status(404).json({ error: 'Badge not found.' });
 
     const levelParam = req.query.level || null;
+    // optionals this person already has: listed even if they repeat a step
+    const keep = new Set(String(req.query.keep || '').split(',').map(Number).filter(Number.isInteger));
     let optionals;
     if (levelParam && LEVEL_ORDER.includes(levelParam)) {
       optionals = withoutDuplicateOptionals(badgeId, levelParam, db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements
          WHERE badge_id = ? AND (level IS NULL OR level = ?)
          ORDER BY req_number ASC`
-      ).all(badgeId, levelParam));
+      ).all(badgeId, levelParam), keep);
     } else {
       optionals = db.prepare(
         `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`

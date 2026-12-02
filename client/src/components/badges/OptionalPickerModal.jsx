@@ -210,7 +210,8 @@ export function OptionalPickerForTaskSet({ open, onClose, userId, taskSetId, nam
         setSteps(data.steps || []);
         setCoAssignees(data.optionalCoAssignees ?? {});
         const opts = data.taskSet?.badge_id
-          ? await badgesApi.getBadgeOptionals(data.taskSet.badge_id, data.taskSet.badge_level)
+          ? await badgesApi.getBadgeOptionals(data.taskSet.badge_id, data.taskSet.badge_level,
+            (data.steps || []).filter((s) => s.is_optional && s.badge_opt_req_id).map((s) => s.badge_opt_req_id))
           : { optionals: [] };
         if (live) setPool(opts.optionals || []);
       } catch (e) {

@@ -41,6 +41,13 @@ describe('optionals that repeat a step', () => {
     expect(numbers(detail.body.optionals)).toEqual([8, 9]);
   });
 
+  it('still lists one already picked, so it can be unticked or swapped', async () => {
+    const badge = seedCandles();
+    const dup = db.prepare('SELECT id FROM badge_optional_requirements WHERE badge_id = ? AND req_number = 10').get(badge.id).id;
+    const res = await request(app).get(`/api/badges/${badge.id}/optionals?level=level4&keep=${dup}`).set(as(fam.parentToken));
+    expect(numbers(res.body.optionals)).toEqual([8, 9, 10]);
+  });
+
   it('still lists every optional when no level is asked for', async () => {
     const badge = seedCandles();
     const all = await request(app).get(`/api/badges/${badge.id}/optionals`).set(as(fam.parentToken));

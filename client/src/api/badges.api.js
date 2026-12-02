@@ -12,8 +12,12 @@ export const badgesApi = {
 
   // Pass the kid's level so per-level optional badges (Math) are filtered
   // to that exact level + any NULL-level shared pool entries.
-  getBadgeOptionals: (badgeId, level) =>
-    client.get(`/badges/${badgeId}/optionals`, { params: level ? { level } : {} }).then((r) => r.data),
+  // `keep`: optional ids already picked, listed even when they repeat a step
+  // (the server leaves those out otherwise), so they can be unticked or swapped.
+  getBadgeOptionals: (badgeId, level, keep = []) =>
+    client.get(`/badges/${badgeId}/optionals`, {
+      params: { ...(level ? { level } : {}), ...(keep.length ? { keep: keep.join(',') } : {}) },
+    }).then((r) => r.data),
 
   enroll:            (userId, badgeId, selectedOptionalIds) =>
     client.post(`/users/${userId}/badges/enroll`, { badgeId, selectedOptionalIds }).then((r) => r.data),

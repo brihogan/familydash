@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Untick a picked duplicate, Back closes a step, print a badge
+
+An optional already picked is listed even if it repeats a step (`keep` on
+/badges/:id/optionals), so Candle Making's wax optional can be unticked. Back
+closes a step's focus view instead of leaving the badge (hooks/useBackClose.js).
+A print button on a badge's page opens Print with just that badge chosen.
+
 ### 2026-12-02 — A step's bullets print as a list in its booklet box
 
 The step box at the top of a learning section printed the step's words as plain
