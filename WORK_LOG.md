@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Speech-bubble tails on one-line remarks
+
+A one-line bubble was shorter than the tail plus its rounded corners, so the tail
+hung off the corner. Bubbles now have a min-height per style, a one-line remark
+is centred, and the tail sits at min(6mm, the middle).
+
 ### 2026-12-02 — Optional picks from an earlier edition of a badge
 
 A library refresh can rewrite a badge so a kid's optional picks lose their link

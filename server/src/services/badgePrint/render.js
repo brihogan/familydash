@@ -1128,9 +1128,9 @@ export function renderHandbook(opts = {}, data = {}) {
   .fig { border: 0.6mm solid var(--ink); background: #fff; border-radius: 3.5mm; }
   .tlist h4 { border-top-width: 0.8mm; font-size: 7.6pt; }
   .tlist ul { font-size: 9.2pt; line-height: 1.46; }
-  .bubble { border-width: 0.6mm; border-radius: 4mm; }
-  .bubble::before { left: -2.9mm; border-width: 2.9mm; border-left: 0; }
-  .bubble::after { left: -2mm; border-width: 2.2mm; border-left: 0; }
+  .bubble { border-width: 0.6mm; border-radius: 4mm; min-height: 14mm; }
+  .bubble::before { left: -2.9mm; border-width: 2.9mm; border-left: 0; top: min(6mm, calc(50% - 2.9mm)); }
+  .bubble::after { left: -2mm; border-width: 2.2mm; border-left: 0; top: min(6.7mm, calc(50% - 2.2mm)); }
   .guide { width: 23mm; }
   .sbox { border: 0.5mm solid var(--ink); border-radius: 3mm; }
   .reqs.lined { font-size: 9.6pt; }
@@ -1642,15 +1642,20 @@ export function renderHandbook(opts = {}, data = {}) {
   .bubble {
     flex: 1; min-width: 0; position: relative; background: var(--wash);
     border: 0.3mm solid var(--ink); border-radius: 2.5mm; padding: 2.6mm 3mm;
+    /* tall enough that the tail sits on the straight edge, not a rounded corner;
+       a one-line remark is centred, with the tail at its middle */
+    min-height: 11mm; display: flex; flex-direction: column; justify-content: center;
   }
-  .bubble::before, .bubble::after { content: ""; position: absolute; top: 6mm; width: 0; height: 0; }
+  .bubble::before, .bubble::after { content: ""; position: absolute; width: 0; height: 0; }
+  .bubble::before { top: min(6mm, calc(50% - 2.2mm)); }
+  .bubble::after  { top: min(6.4mm, calc(50% - 1.8mm)); }
   .bubble::before { left: -2.2mm; border: 2.2mm solid transparent; border-right-color: var(--ink); border-left: 0; }
   .bubble::after  { left: -1.6mm; border: 1.8mm solid transparent; border-right-color: var(--wash); border-left: 0; }
   .teach .bubble p { margin: 0; font-size: 8.8pt; line-height: 1.46; }
   /* the doodle kid talks in pen, on white, inside a box drawn slightly wonky */
   .g-doodle .bubble {
     background: #fff; border: 0.55mm solid #1c1917;
-    border-radius: 3mm 5mm 4mm 6mm / 5mm 3mm 6mm 4mm;
+    border-radius: 3mm 5mm 4mm 6mm / 5mm 3mm 6mm 4mm; min-height: 14mm;
   }
   .g-doodle .bubble::before { border-right-color: #1c1917; }
   .g-doodle .bubble::after  { border-right-color: #fff; }
