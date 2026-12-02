@@ -510,7 +510,8 @@ describe('a badge with learning pages, as a booklet', () => {
     const folded = await make({ paper: 'letter-2up', fold: true, punch: true }, async () => page('A page'));
     expect(folded.html).toMatch(/data-margin-x="19" data-margin-y="13" data-bind="10" data-two-up="1" data-fold="1">/);   // the fold is the binding; no punch margin
     // a folded badge opens with its own front cover: the badge, its name, level, and whose it is with their avatar
-    expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p><p class="who"><span class="av" style="background:[^"]+">[^<]+</span><span class="nm">${kid.name}</span></p></article>`));
+    expect(folded.html).toMatch(new RegExp(`<article class="bk-front"[^>]*><p class="eyebrow">Discover the Outdoors</p>.*<h1 class="name">${folded.badge.name}</h1><p class="lvl">Level 1</p>(?:<img class="cu-logo"[^>]*>)?<p class="who"><span class="av" style="background:[^"]+">[^<]+</span><span class="nm">${kid.name}</span></p></article>`));
+    expect(folded.html).toMatch(/<article class="bk-front"[^>]*>.*<img class="cu-logo" src="[^"]*curiosity-untamed\.png"/);   // the logo, small, near the bottom
     expect(folded.html.indexOf('<article class="bk-front"')).toBeLessThan(folded.html.indexOf('<article class="sheet bk-cover"'));
 
     // awards have no learning pages, and still fold: a pack's awards share one booklet

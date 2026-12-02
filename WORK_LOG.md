@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Curiosity Untamed logo on covers, a bunny guide, the kitten sits
+
+The logo is near the top of an Area's catalogue cover and small near the bottom
+of badge and awards booklet covers. New guide: a bunny ("Clover"), five poses.
+The kitten now sits like a real one: haunches with toes peeking out, the idle
+front leg standing with its paw on the ground, a rounded tummy; the bunny's
+idle paw rests on its tummy and its forepaws are small.
+
 ### 2026-12-02 — Print window from a badge, print order, pills in the app, covers
 
 A badge page's print button opens a print window (who, booklet or loose sheets,

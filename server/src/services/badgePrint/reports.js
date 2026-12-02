@@ -24,6 +24,8 @@ const badgeImagesDir = join(dataDir, 'uploads', 'badges');
 const areaCoversDir = join(here, '..', '..', '..', 'assets', 'area-covers');
 export const areaSlug = (area) => String(area || '').replace(/^Discover (the )?/i, '').toLowerCase()
   .replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// The programme's logo, on booklet covers.
+const LOGO = existsSync(join(areaCoversDir, 'curiosity-untamed.png')) ? '/api/uploads/areas/curiosity-untamed.png' : null;
 const areaCover = (area) => {
   const file = `${areaSlug(area)}.jpg`;
   return area && existsSync(join(areaCoversDir, file)) ? `/api/uploads/areas/${file}` : null;
@@ -31,7 +33,7 @@ const areaCover = (area) => {
 
 export const PAPERS = ['a5', 'half-letter', 'letter', 'a4', 'letter-2up'];
 export const STYLES = ['plain', 'comic', 'textbook', 'scientific'];
-export const GUIDES = ['none', 'kitten', 'doodle'];
+export const GUIDES = ['none', 'kitten', 'doodle', 'bunny'];
 export const TEACHING_LIMIT = Number(process.env.TEACHING_MAX_PER_REPORT || 60);
 // Roughly what one written requirement costs on the default model; shown to the
 // parent before they start, never billed from.
@@ -73,7 +75,7 @@ export function renderCatalog(db, o) {
     area: opts.area || undefined, 'no-type': !!opts.area,
     title: opts.area || 'The Badge Book',
     subtitle: opts.area ? 'Badges in this Area of Discovery' : 'Every badge, by Area of Discovery',
-  }, { lib: loadLibrary(db), imgSrc: imageResolver(), areaCover });
+  }, { lib: loadLibrary(db), imgSrc: imageResolver(), areaCover, logo: LOGO });
 }
 
 // What a person's report is called: in the reports list, and as the page's
@@ -105,8 +107,8 @@ function renderPack(db, person, o, built) {
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',
     guide: opts.includeTeaching && opts.guide !== 'none' ? opts.guide : '',
-    'guide-name': opts.guideName || (opts.guide === 'kitten' ? 'Pip' : opts.guide === 'doodle' ? 'Gus' : ''),
-  }, { lib, imgSrc: imageResolver(), packs: built.packs, callouts: built.callouts, teachLookup });
+    'guide-name': opts.guideName || ({ kitten: 'Pip', doodle: 'Gus', bunny: 'Clover' }[opts.guide] || ''),
+  }, { lib, imgSrc: imageResolver(), packs: built.packs, callouts: built.callouts, teachLookup, logo: LOGO });
 }
 
 /** What a pack would involve, before anyone commits to generating it. */

@@ -12,8 +12,8 @@ import { BADGE_LEVELS } from '../../constants/badgeLevels.js';
 // 'letter-2up' is two half-Letter pages side by side on a landscape Letter sheet, to cut down the middle.
 export const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
 export const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
-export const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid' };
-export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
+export const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid', bunny: 'A bunny' };
+export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus', bunny: 'Clover' };
 export const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
 // `order`: the person's badges and awards (task set ids) in the order they print.
 export const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet', stepPages: false, order: [] };

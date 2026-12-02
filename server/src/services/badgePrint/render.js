@@ -87,7 +87,7 @@ export function renderHandbook(opts = {}, data = {}) {
     PICKS.set(key.trim(), new Set((nums || '').split(',').map((n) => Number(n.trim())).filter(Boolean)));
   }
   const STYLE     = arg('style', 'plain');  // plain | comic | textbook | scientific
-  const GUIDE     = arg('guide', '');       // a character who does the talking: kitten | owl
+  const GUIDE     = arg('guide', '');       // a character who does the talking: kitten | doodle | bunny
   const GUIDE_NAME = arg('guide-name', 'your helper');
   const VOICE     = arg('voice', '');       // tier+tone; part of the cache key, not the layout
 
@@ -299,7 +299,8 @@ export function renderHandbook(opts = {}, data = {}) {
     // An Area's booklet opens on its picture (the picture carries the Area's name).
     const cover = AREA && data.areaCover ? data.areaCover(AREA) : null;
     if (cover) {
-      page(`<div class="area-cover"><img src="${esc(cover)}" alt="${esc(AREA)}"></div>`, { folio: false, cls: 'title-page area-cover-page' });
+      page(`<div class="area-cover">${data.logo ? `<img class="logo" src="${esc(data.logo)}" alt="Curiosity Untamed">` : ''}`
+        + `<img class="pic" src="${esc(cover)}" alt="${esc(AREA)}"></div>`, { folio: false, cls: 'title-page area-cover-page' });
       return;
     }
     page(
@@ -448,16 +449,27 @@ export function renderHandbook(opts = {}, data = {}) {
         + `<path d='M50,52 C50,57 45.5,57 44.5,54 M50,52 C50,57 54.5,57 55.5,54' fill='none' stroke='#6b645c' stroke-width='1.6' stroke-linecap='round'/>`
         + `<g stroke='#6b645c' stroke-width='1.3' stroke-linecap='round'><line x1='27' y1='48' x2='7' y2='44'/>`
         + `<line x1='27' y1='52' x2='6' y2='53'/><line x1='73' y1='48' x2='93' y2='44'/><line x1='73' y1='52' x2='94' y2='53'/></g>`,
-    body: `<path d='M30,106 C28,80 38,60 50,60 C62,60 72,80 70,106 Z' fill='#bcb5ab' stroke='#6b645c' stroke-width='2'/>`
-        + `<ellipse cx='50' cy='94' rx='12' ry='13' fill='#e6e1d9'/>`
-        + `<ellipse cx='37' cy='105' rx='7' ry='5' fill='#e6e1d9' stroke='#6b645c' stroke-width='1.4'/>`,
+    // Sitting, as a real kitten does: the back legs are haunches bulging at the
+    // lower sides, behind the body, with just the toes showing at the outside.
+    body: `<ellipse cx='25' cy='106' rx='6.5' ry='3.8' fill='#e6e1d9' stroke='#6b645c' stroke-width='1.4'/>`
+        + `<ellipse cx='75' cy='106' rx='6.5' ry='3.8' fill='#e6e1d9' stroke='#6b645c' stroke-width='1.4'/>`
+        + `<path d='M22,106 C20,96 26,88 34,88 C40,88 42,96 40,106 Z' fill='#bcb5ab' stroke='#6b645c' stroke-width='2' stroke-linejoin='round'/>`
+        + `<path d='M78,106 C80,96 74,88 66,88 C60,88 58,96 60,106 Z' fill='#bcb5ab' stroke='#6b645c' stroke-width='2' stroke-linejoin='round'/>`
+        + `<path d='M30,105 C28,80 38,60 50,60 C62,60 72,80 70,105 C64,110.5 36,110.5 30,105 Z' fill='#bcb5ab' stroke='#6b645c' stroke-width='2'/>`
+        + `<ellipse cx='50' cy='94' rx='12' ry='12' fill='#e6e1d9'/>`,
     tail: `<path d='M70,98 C92,94 95,70 83,60' fill='none' stroke='#9c958b' stroke-width='9' stroke-linecap='round'/>`,
   };
+  // the other front leg, standing: straight down to the ground, paw flat in front
+  const KITTEN_REST = `<path d='M41,76 C40,86 40,95 41,102' fill='none' stroke='#6b645c' stroke-width='11.6' stroke-linecap='round'/>`
+    + `<path d='M41,76 C40,86 40,95 41,102' fill='none' stroke='#bcb5ab' stroke-width='8.4' stroke-linecap='round'/>`
+    + `<ellipse cx='42' cy='105' rx='6.6' ry='4.4' fill='#e6e1d9' stroke='#6b645c' stroke-width='1.5'/>`;
   const KITTEN_POSE = {
-    point: KITTEN.tail + KITTEN.body
+    point: KITTEN.tail + KITTEN.body + KITTEN_REST
+      + `<path d='M68,82 C79,76 84,62 83,54' fill='none' stroke='#6b645c' stroke-width='12.2' stroke-linecap='round'/>`
       + `<path d='M68,82 C79,76 84,62 83,54' fill='none' stroke='#bcb5ab' stroke-width='9' stroke-linecap='round'/>`
       + `<circle cx='83' cy='49' r='6.5' fill='#bcb5ab' stroke='#6b645c' stroke-width='1.6'/>` + KITTEN.head,
-    wave: KITTEN.tail + KITTEN.body
+    wave: KITTEN.tail + KITTEN.body + KITTEN_REST
+      + `<path d='M68,82 C82,80 90,70 90,58' fill='none' stroke='#6b645c' stroke-width='12.2' stroke-linecap='round'/>`
       + `<path d='M68,82 C82,80 90,70 90,58' fill='none' stroke='#bcb5ab' stroke-width='9' stroke-linecap='round'/>`
       + `<circle cx='90' cy='53' r='6.5' fill='#bcb5ab' stroke='#6b645c' stroke-width='1.6'/>`
       + `<g stroke='#9c958b' stroke-width='1.8' fill='none' stroke-linecap='round'><path d='M97,44 L99,40'/><path d='M92,41 L92,36'/></g>`
@@ -520,7 +532,54 @@ export function renderHandbook(opts = {}, data = {}) {
     peek: { vb: '0 0 120 94', svg: DOODLE.head + hand(34, 84) + hand(86, 84)
       + `<path d='M6,89 L114,88' ${PEN}/>` },
   };
-  const GUIDE_ART = { kitten: () => KITTEN_POSE, doodle: () => DOODLE_POSE };
+  // Bunny: soft cream fur, long ears (one with a fold), round cheeks and two
+  // front teeth, a cotton tail. Drawn like the kitten; the ears reach above
+  // the head, so the drawing is taller.
+  const BF = `fill='#efe4d4' stroke='#7a6a58' stroke-width='2' stroke-linejoin='round'`;
+  const BUNNY = {
+    head: `<path d='M36,22 C28,-4 30,-30 39,-31 C48,-32 50,-6 46,20 Z' ${BF}/>`
+        + `<path d='M38,19 C33,-2 35,-22 40,-23 C45,-24 46,-4 43,18 Z' fill='#f4c2c7'/>`
+        // the right ear flops over at the tip
+        + `<path d='M54,20 C52,-4 58,-24 67,-24 C72,-24 74,-17 70,-12 C66,-6 62,4 64,22 Z' ${BF}/>`
+        + `<path d='M57,18 C56,0 60,-15 66,-17 C63,-8 59,2 61,19 Z' fill='#f4c2c7'/>`
+        + `<path d='M67,-24 C76,-25 82,-19 80,-12 C78,-7 72,-9 70,-12' ${BF}/>`
+        + `<ellipse cx='50' cy='44' rx='27' ry='25' ${BF}/>`
+        + `<ellipse cx='32' cy='52' rx='6' ry='4' fill='#f4c2c7' opacity='.7'/><ellipse cx='68' cy='52' rx='6' ry='4' fill='#f4c2c7' opacity='.7'/>`
+        + `<ellipse cx='40' cy='41' rx='4.8' ry='6' fill='#3b3733'/><ellipse cx='60' cy='41' rx='4.8' ry='6' fill='#3b3733'/>`
+        + `<circle cx='41.7' cy='38.6' r='1.8' fill='#fff'/><circle cx='61.7' cy='38.6' r='1.8' fill='#fff'/>`
+        + `<path d='M50,51 C47.5,48.5 47.5,47 50,47 C52.5,47 52.5,48.5 50,51 Z' fill='#e8a7a0'/>`
+        + `<path d='M50,51 L50,54 M50,54 C48,57 44.5,57 43.5,54.5 M50,54 C52,57 55.5,57 56.5,54.5' fill='none' stroke='#7a6a58' stroke-width='1.6' stroke-linecap='round'/>`
+        + `<rect x='46.6' y='54.6' width='3.2' height='4.2' rx='.8' fill='#fff' stroke='#7a6a58' stroke-width='1'/>`
+        + `<rect x='50.2' y='54.6' width='3.2' height='4.2' rx='.8' fill='#fff' stroke='#7a6a58' stroke-width='1'/>`
+        + `<g stroke='#a39380' stroke-width='1.1' stroke-linecap='round'><line x1='30' y1='49' x2='14' y2='46'/><line x1='30' y1='53' x2='15' y2='55'/>`
+        + `<line x1='70' y1='49' x2='86' y2='46'/><line x1='70' y1='53' x2='85' y2='55'/></g>`,
+    body: `<path d='M30,108 C27,84 37,66 50,66 C63,66 73,84 70,108 Z' ${BF}/>`
+        + `<ellipse cx='50' cy='94' rx='12.5' ry='13' fill='#fbf7f0'/>`
+        + `<ellipse cx='36' cy='107' rx='9' ry='5' ${BF}/><ellipse cx='64' cy='107' rx='9' ry='5' ${BF}/>`,
+    tail: `<circle cx='73' cy='96' r='8' fill='#fbf7f0' stroke='#7a6a58' stroke-width='1.8'/>`
+        + `<path d='M69,93 C71,91 74,91 76,93' fill='none' stroke='#cbbca8' stroke-width='1.4' stroke-linecap='round'/>`,
+  };
+  const paw = (x, y, r = 4.8) => `<ellipse cx='${x}' cy='${y}' rx='${r}' ry='${(r * 0.9).toFixed(1)}' ${BF}/>`;
+  // an outlined arm: a dark stroke with the fur colour drawn over it
+  const arm = (d) => `<path d='${d}' fill='none' stroke='#7a6a58' stroke-width='9.5' stroke-linecap='round'/>`
+    + `<path d='${d}' fill='none' stroke='#efe4d4' stroke-width='6' stroke-linecap='round'/>`;
+  const BUNNY_VB = '0 -34 100 146';
+  // the other arm, resting: a little paw on the tummy
+  const BUNNY_REST = arm('M35,81 C32,85 33,89 37,91') + paw(39, 91);
+  const BUNNY_POSE = {
+    point: { vb: BUNNY_VB, svg: BUNNY.tail + BUNNY.body + BUNNY_REST + arm('M66,82 C71,79 74,75 75,71') + paw(76, 68) + BUNNY.head },
+    wave: { vb: BUNNY_VB, svg: BUNNY.tail + BUNNY.body + BUNNY_REST + arm('M66,82 C72,81 76,77 78,72') + paw(79, 68)
+      + `<g stroke='#a39380' stroke-width='1.8' fill='none' stroke-linecap='round'><path d='M86,65 L90,62'/><path d='M86,70 L91,70'/></g>` + BUNNY.head },
+    shrug: { vb: BUNNY_VB, svg: BUNNY.tail + BUNNY.body + arm('M34,82 C29,81 26,78 25,74') + paw(24, 71)
+      + arm('M66,82 C71,81 74,78 75,74') + paw(76, 71) + BUNNY.head },
+    hold: { vb: BUNNY_VB, svg: BUNNY.tail + BUNNY.body
+      + `<rect x='28' y='76' width='44' height='15' rx='4' fill='#fbf7f0' stroke='#7a6a58' stroke-width='1.8'/>`
+      + `<path d='M35,81 L62,81 M35,86 L55,86' stroke='#cbbca8' stroke-width='1.4' stroke-linecap='round'/>`
+      + paw(29, 84) + paw(71, 84) + BUNNY.head },
+    peek: { vb: '0 -34 100 118', svg: BUNNY.head + paw(32, 72) + paw(68, 72)
+      + `<path d='M6,78 L94,78' stroke='#7a6a58' stroke-width='2.6' stroke-linecap='round'/>` },
+  };
+  const GUIDE_ART = { kitten: () => KITTEN_POSE, doodle: () => DOODLE_POSE, bunny: () => BUNNY_POSE };
 
   function guideArt(pose) {
     const set = (GUIDE_ART[GUIDE] || GUIDE_ART.kitten)();
@@ -883,6 +942,7 @@ export function renderHandbook(opts = {}, data = {}) {
       + (src ? `<img class="art" src="${esc(src)}" alt="">` : `<div class="art fallback">${esc(b.emoji || '★')}</div>`)
       + `<h1 class="name">${esc(b.name)}</h1>`
       + `<p class="lvl">${esc(lvl.label)}</p>`
+      + (data.logo ? `<img class="cu-logo" src="${esc(data.logo)}" alt="Curiosity Untamed">` : '')
       + (FOR ? `<p class="who"><span class="av" style="background:${AVATAR_BG}">`
           + `${AVATAR ? esc(AVATAR) : esc(FOR.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`
           + `<span class="nm">${esc(FOR)}</span></p>` : '')
@@ -897,6 +957,7 @@ export function renderHandbook(opts = {}, data = {}) {
       + `<div class="avatar-big" style="background:${AVATAR_BG}">${AVATAR ? esc(AVATAR) : `<span class="ini">${esc(initials)}</span>`}</div>`
       + `<h1 class="name">${FOR ? `${esc(FOR)}’s Awards` : 'Awards'}</h1>`
       + `<p class="lvl">${n} award${n === 1 ? '' : 's'}</p>`
+      + (data.logo ? `<img class="cu-logo" src="${esc(data.logo)}" alt="Curiosity Untamed">` : '')
       + `</article>`;
   }
 
@@ -1192,8 +1253,9 @@ export function renderHandbook(opts = {}, data = {}) {
 
   /* front matter */
   .title-page, .contents-page { background: #fff; }
-  .area-cover { height: 100%; display: flex; align-items: center; justify-content: center; }
-  .area-cover img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .area-cover { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+  .area-cover .logo { width: 62%; margin: 2mm 0 0; flex: none; }
+  .area-cover .pic { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; }
   .title { height: 100%; display: flex; flex-direction: column; justify-content: center; }
   .kicker {
     margin: 0 0 3mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt;
@@ -1385,6 +1447,8 @@ export function renderHandbook(opts = {}, data = {}) {
     font: 600 108pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", ui-sans-serif, system-ui, sans-serif;
   }
   .aw-front .avatar-big .ini { font-size: 54pt; }
+  .bk-front { position: relative; }
+  .bk-front .cu-logo { position: absolute; left: 50%; bottom: 4mm; transform: translateX(-50%); width: 44mm; }
   .bk-front .who {
     display: inline-flex; align-items: center; gap: 2.6mm; margin: 0; padding: 1.4mm 5mm 1.4mm 1.4mm;
     border: 0.3mm solid #e7e5e4; border-radius: 20mm; background: #fff;
