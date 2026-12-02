@@ -123,7 +123,7 @@ export default function PrintReportPage() {
     : 'The cover sheet goes to the printer first, so card on top of the paper becomes the cover.';
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-4rem)] max-w-5xl mx-auto px-4 py-4">
+    <div className="flex flex-col h-[calc(100dvh-4rem)] w-full py-2">
       <div className="flex items-center gap-3 mb-3">
         <button
           onClick={() => navigate('/print')}

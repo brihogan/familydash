@@ -1211,7 +1211,8 @@ export default function Layout() {
             ? 'calc(100dvh - var(--app-h, 100dvh) + 3.5rem + env(safe-area-inset-bottom) + 1.5rem)'
             : 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="max-w-6xl mx-auto">
+          {/* A print report's preview is pages side by side: it gets the whole width beside the menu. */}
+          <div className={location.pathname.startsWith('/print/report') ? '' : 'max-w-6xl mx-auto'}>
             {/* Keyed by pathname so a crashed page resets the boundary when
                 the user navigates elsewhere (otherwise the fallback sticks). */}
             <ErrorBoundary key={location.pathname}>
