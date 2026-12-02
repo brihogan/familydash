@@ -11,6 +11,7 @@ const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', 'half-le
 const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
 const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid' };
 const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
+const EACH_AREA = '__each__';   // "which badges": every Area, as separate booklets
 const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
 const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain' };
 
@@ -59,6 +60,7 @@ export default function PrintPage() {
   const [paper, setPaper] = useState('letter-2up');
   const [duplex, setDuplex] = useState(true);       // two-up sheets printed on both sides
   const [punch, setPunch] = useState(true);         // wider binding margin on badge sheets
+  const [fold, setFold] = useState(true);           // two-up catalogue as a fold-and-staple booklet
 
   // a person's pack
   const [personId, setPersonId] = useState(null);
@@ -152,10 +154,17 @@ export default function PrintPage() {
     return () => clearInterval(t);
   }, [running, refreshReports]);
 
+  // Every Area as its own booklet only exists for the folded layout.
+  const canFold = paper === 'letter-2up' && fold;
+  useEffect(() => { if (area === EACH_AREA && !canFold) setArea(''); }, [area, canFold]);
+
   const makeCatalog = async () => {
     setBusy('catalog'); setError('');
     try {
-      const r = await printApi.create({ kind: 'catalog', options: { paper, area: area || undefined } });
+      const r = await printApi.create({ kind: 'catalog', options: {
+        paper, fold: canFold, each: canFold && area === EACH_AREA,
+        area: area && area !== EACH_AREA ? area : undefined,
+      } });
       navigate(`/print/report/${r.id}`);
     } catch (e) { say(e, 'Could not make the catalogue.'); } finally { setBusy(''); }
   };
@@ -215,6 +224,7 @@ export default function PrintPage() {
             <span className={label}>Which badges</span>
             <select value={area} onChange={(e) => setArea(e.target.value)} className={field}>
               <option value="">Every Area — one book</option>
+              {canFold && <option value={EACH_AREA}>Every Area — a booklet each ({overview.areas.length})</option>}
               {overview.areas.map((a) => (
                 <option key={a.area} value={a.area}>{a.area.replace(/^Discover (the )?/, '')} only ({a.badges})</option>
               ))}
@@ -224,10 +234,21 @@ export default function PrintPage() {
             <span className={label}>Paper</span>
             <Select value={paper} onChange={setPaper} options={PAPER} />
           </div>
+          {paper === 'letter-2up' && (
+            <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Pages are ordered so the printed stack folds in half into a booklet, stapled along the spine. Unticked, the stack is cut down the middle instead.">
+              <input type="checkbox" checked={fold} onChange={(e) => setFold(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+              Fold into a booklet
+            </label>
+          )}
           <button onClick={makeCatalog} disabled={busy === 'catalog'} className={primary}>
             <FontAwesomeIcon icon={faPrint} className="mr-2" />{busy === 'catalog' ? 'Laying it out…' : 'Make the catalogue'}
           </button>
         </div>
+        {paper === 'letter-2up' && fold && !area && (
+          <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+            Every Area together is about 39 sheets of paper, too thick to fold and staple. Pick “a booklet each” or one Area, or untick “Fold into a booklet” to cut and stack the whole book.
+          </p>
+        )}
       </section>
 
       {/* ── one person's badges and awards ── */}
@@ -410,7 +431,7 @@ export default function PrintPage() {
                       <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{r.title}</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
                         {new Date(`${r.createdAt.replace(' ', 'T')}Z`).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.duplex ? ' · two-sided' : ''}{r.options?.punch ? ' · punch margin' : ''}
+                        {r.options?.paper ? ` · ${PAPER[r.options.paper]}` : ''}{r.options?.fold ? ' · booklet' : ''}{r.options?.duplex ? ' · two-sided' : ''}{r.options?.punch ? ' · punch margin' : ''}
                       </p>
                     </div>
                     {r.status === 'ready' && (

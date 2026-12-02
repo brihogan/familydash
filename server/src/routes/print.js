@@ -22,7 +22,7 @@ import { assertSameFamily } from '../utils/assertions.js';
 import { listPrintable } from '../services/badgePrint/packs.js';
 import {
   createCatalogReport, createPackReport, estimatePack,
-  PAPERS, STYLES, GUIDES, TEACHING_LIMIT, EST_COST_PER_ENTRY,
+  PAPERS, STYLES, GUIDES, TEACHING_LIMIT, EST_COST_PER_ENTRY, catalogAreas
 } from '../services/badgePrint/reports.js';
 import { teachingConfigured, TONES, TEACHING_MODEL } from '../services/badgePrint/teaching.js';
 
@@ -55,6 +55,8 @@ const optionsSchema = z.object({
   includeTeaching: z.boolean().optional(),
   duplex: z.boolean().optional(),
   punch: z.boolean().optional(),
+  fold: z.boolean().optional(),
+  each: z.boolean().optional(),
   style: z.enum(STYLES).optional(),
   guide: z.enum(GUIDES).optional(),
   guideName: z.string().max(30).optional(),
@@ -83,10 +85,7 @@ router.get('/overview', (req, res, next) => {
       .filter((m) => req.user.role === 'parent' || m.id === req.user.userId)
       .map((m) => ({ id: m.id, name: m.name, badgeLevel: m.badge_level, items: listPrintable(db, m.id) }))
       .filter((m) => m.items.length > 0 || m.badgeLevel);
-    const areas = db.prepare(
-      `SELECT category AS area, COUNT(*) AS badges FROM badges
-        WHERE is_active = 1 AND is_award = 0 AND category LIKE 'Discover %' GROUP BY category ORDER BY category`
-    ).all().filter((a) => a.badges >= 5);
+    const areas = catalogAreas(db);
     const t = teachingAllowed(req);
     res.json({
       members, areas,

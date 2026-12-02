@@ -23,6 +23,7 @@ export default function PrintReportPage() {
   const [html, setHtml] = useState('');
   const [error, setError] = useState('');
   const [paged, setPaged] = useState(false);       // the sheets were laid out into numbered pages
+  const [sheets, setSheets] = useState(0);         // sheets of paper in a fold-and-staple booklet
 
   useEffect(() => {
     let live = true;
@@ -56,8 +57,14 @@ export default function PrintReportPage() {
   // for two-sided are arranged so page 2 backs page 1 after the cut. Done from
   // here because the frame itself cannot run script.
   const sheetsBothSides = twoUp && !duplex && !!report?.options?.duplex;
+  const booklet = twoUp && duplex && !!report?.options?.fold;
+  const several = booklet && !!report?.options?.each;   // one booklet per Area, back to back
+  const TOO_THICK = 15;                            // sheets; past this a folded stack will not lie flat or take a staple
   const arrange = () => {
-    if (duplex) return;                              // the catalogue is already in pages
+    if (duplex) {                                    // the catalogue is already in pages
+      if (booklet) setSheets((frame.current?.contentDocument?.querySelectorAll('.sheet2').length || 0) / 2);
+      return;
+    }
     try {
       setPaged(!!paginateSheets(frame.current?.contentDocument, { duplex: sheetsBothSides, punch: !!report?.options?.punch }));
     } catch {
@@ -95,7 +102,10 @@ export default function PrintReportPage() {
           {twoUp && !duplex && !sheetsBothSides && <> It prints <b>landscape</b>, two pages to a sheet: cut down the middle, and the left half comes before the right.</>}
           {sheetsBothSides && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile. Each half-sheet has one page on the front and the next on the back, and every badge starts on a new half-sheet.</>}
           {!duplex && report?.options?.punch && <> The wider margin is the binding edge: punch that side{sheetsBothSides ? ' (the left of each front)' : ' (the left)'}.</>}
-          {twoUp && duplex && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile.</>}
+          {twoUp && duplex && !booklet && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile.</>}
+          {booklet && !several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The cover sheet prints first and the middle of the book last: keep the sheets in that order with the cover on the outside, fold the stack in half, and staple along the fold.</>}
+          {several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheets</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The booklets come out one after another, each starting with its cover sheet: count off the sheets for each one from the list below, keep them in order with the cover on the outside, fold in half, and staple along the fold.</>}
+          {booklet && !several && sheets > TOO_THICK && <span className="text-amber-700 dark:text-amber-400"> That is too thick to fold and staple as one booklet. Make one per Area, or make it again without “Fold into a booklet”.</span>}
         </p>
       )}
 

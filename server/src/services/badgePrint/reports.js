@@ -44,6 +44,10 @@ const clean = (o) => ({
   // Two-sided only means something two-up: the report page rearranges the half-pages
   // (client/src/utils/paginateSheets.js); the document itself is the same either way.
   duplex: !!o.duplex && o.paper === 'letter-2up',
+  // The two-up catalogue as a fold-and-staple booklet instead of cut-and-stack.
+  fold: !!o.fold && o.paper === 'letter-2up',
+  // Every Area as its own booklet, one after another in a single report.
+  each: !!o.each && !!o.fold && o.paper === 'letter-2up',
   // Room for a three-hole punch on the binding edge of badge sheets.
   punch: !!o.punch,
   taskSetIds: Array.isArray(o.taskSetIds) ? o.taskSetIds.map(Number).filter(Number.isInteger) : null,
@@ -52,7 +56,7 @@ const clean = (o) => ({
 export function renderCatalog(db, o) {
   const opts = clean(o);
   return renderHandbook({
-    mode: 'catalog', 'per-page': 6, sections: true, index: true, paper: opts.paper,
+    mode: 'catalog', 'per-page': 6, sections: true, index: true, paper: opts.paper, fold: opts.fold,
     area: opts.area || undefined, 'no-type': !!opts.area,
     title: opts.area || 'The Badge Book',
     subtitle: opts.area ? 'Badges in this Area of Discovery' : 'Every badge, by Area of Discovery',
@@ -94,14 +98,57 @@ const insert = (db, r) => Number(db.prepare(`
   VALUES (@family_id, @created_by, @subject_user_id, @kind, @title, @options, @status, @progress_total, @html, @notes, @finished_at)
 `).run(r).lastInsertRowid);
 
+// The Areas of Discovery with enough badges to make a book of, in the catalogue's order.
+export function catalogAreas(db) {
+  return db.prepare(`
+    SELECT category AS area, COUNT(*) AS badges FROM badges
+    WHERE is_active = 1 AND COALESCE(is_award, 0) = 0 AND category LIKE 'Discover %'
+    GROUP BY category ORDER BY category`).all().filter((a) => a.badges >= 5);
+}
+
+// Every Area as its own fold-and-staple booklet, in one document so it is one
+// print job. Each booklet is whole sheets of paper, so they come off the
+// printer as separate stacks one after another; the notes say how many sheets
+// each one takes.
+function renderAreaBooklets(db, opts) {
+  const parts = catalogAreas(db).map(({ area }) => ({ area, out: renderCatalog(db, { ...opts, area }) }));
+  if (!parts.length) return null;
+  const bodyOf = (html) => html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
+  const first = parts[0].out.html;
+  // The stylesheet is the same for every Area: only the pages differ.
+  const html = first.slice(0, first.indexOf('<body>') + 6)
+    + parts.map((p) => bodyOf(p.out.html)).join('\n')
+    + first.slice(first.lastIndexOf('</body>'));
+  const sheets = parts.map((p) => Math.ceil(p.out.pages / 4));
+  return {
+    html,
+    notes: [
+      `${parts.length} booklets on ${sheets.reduce((a, b) => a + b, 0)} sheets of Letter, in this order. Count each one off the stack, then fold and staple it.`,
+      ...parts.map((p, i) => `${p.area.replace(/^Discover (the )?/, '')}: ${sheets[i]} sheets (${p.out.badgeCount} badges)`),
+    ],
+  };
+}
+
 export function createCatalogReport(db, { familyId, createdBy, options }) {
   const opts = clean(options);
+  const booklets = opts.each ? renderAreaBooklets(db, opts) : null;
+  if (booklets) {
+    return insert(db, {
+      family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'catalog',
+      title: 'Catalogue — a booklet for each Area',
+      options: JSON.stringify({ ...opts, area: '' }), status: 'ready', progress_total: 0, html: booklets.html,
+      notes: JSON.stringify(booklets.notes), finished_at: new Date().toISOString(),
+    });
+  }
   const out = renderCatalog(db, opts);
   return insert(db, {
     family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'catalog',
     title: opts.area ? `Catalogue — ${opts.area.replace(/^Discover (the )?/, '')}` : 'Badge catalogue',
     options: JSON.stringify(opts), status: 'ready', progress_total: 0, html: out.html,
-    notes: JSON.stringify([`${out.badgeCount} badges on ${out.pages} pages (${Math.ceil(out.pages / 2)} sheets, printed both sides).`]),
+    // A booklet's sheet of Letter carries four pages; otherwise a leaf carries two.
+    notes: JSON.stringify([opts.fold
+      ? `${out.badgeCount} badges on ${out.pages} pages (${Math.ceil(out.pages / 4)} sheets of Letter, folded).`
+      : `${out.badgeCount} badges on ${out.pages} pages (${Math.ceil(out.pages / 2)} sheets, printed both sides).`]),
     finished_at: new Date().toISOString(),
   });
 }

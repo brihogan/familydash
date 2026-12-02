@@ -1,5 +1,17 @@
 # Work Log
 
+## Session Start: 2026-12-02 07:57 EST (morning)
+
+### 2026-12-02 — The catalogue as a fold-and-staple booklet
+
+"Fold into a booklet" tick on the catalogue (Letter two-up, on by default):
+pages are ordered cover sheet first, middle of the book last, to print
+two-sided, fold in half and staple the spine. A one-Area booklet opens with its
+A–Z list of badges as Contents on the inside cover. The whole book is 39 sheets
+— too thick to fold — so the Print and report pages say so.
+"Every Area — a booklet each" then makes all nine in one report, back to
+back, with a list of how many sheets each takes (42 in all).
+
 ## Session Start: 2026-11-30 07:55 EST (morning — picks up last night's session)
 
 ### 2026-11-30 — Page numbers, badge on the Learning pages header, task quotes

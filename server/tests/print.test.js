@@ -345,6 +345,83 @@ describe('Letter, two-up', () => {
   });
 });
 
+describe('the catalogue as a fold-and-staple booklet', () => {
+  const folios = (html) => [...html.matchAll(/<footer class="folio">(\d*)<\/footer>/g)].map((m) => m[1]);
+  const make = async (options) => {
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'catalog', options });
+    expect(res.status).toBe(201);
+    const report = (await request(app).get(`/api/print/reports/${res.body.id}`).set(as(kid.token))).body;
+    return { report, html: (await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token))).text };
+  };
+
+  it('puts the cover sheet first and the middle of the book last', async () => {
+    for (let i = 0; i < 14; i++) seedBadge();
+    const plain = folios((await make({ paper: 'half-letter' })).html);     // pages in reading order
+    const { report, html } = await make({ paper: 'letter-2up', fold: true });
+    expect(report.options.fold).toBe(true);
+    expect(report.notes[0]).toMatch(new RegExp(`\\(${plain.length / 4} sheets of Letter, folded\\)`));
+    const n = plain.length, expected = [];
+    expect(n % 4).toBe(0);
+    // sheet k, outside: page n-2k beside page 2k+1; inside: page 2k+2 beside page n-2k-1
+    for (let k = 0; k < n / 4; k++) expected.push(plain[n - 1 - 2 * k], plain[2 * k], plain[2 * k + 1], plain[n - 2 - 2 * k]);
+    expect(folios(html)).toEqual(expected);
+    expect(html.match(/<div class="sheet2">/g)).toHaveLength(n / 2);
+    // the first side of paper is the back cover beside the cover; its other side opens with the contents
+    const sides = html.split('<div class="sheet2">').slice(1);
+    expect(sides[0]).toMatch(/title-page/);
+    expect(sides[1].indexOf('contents-page')).toBeGreaterThan(-1);
+    expect(sides[1].indexOf('contents-page')).toBeLessThan(sides[1].lastIndexOf('<section'));   // on the left half: the inside of the cover
+
+    // folding only means something two-up
+    expect((await make({ paper: 'a5', fold: true })).report.options.fold).toBe(false);
+  });
+
+  it('opens a one-Area booklet with its list of badges, inside the cover', async () => {
+    for (let i = 0; i < 5; i++) seedBadge();
+    const area = 'Discover the Outdoors';
+    const stacked = (await make({ paper: 'letter-2up', area })).html;
+    expect(stacked).not.toContain('<h1 class="sec">Contents</h1>');         // cut-and-stack keeps its index at the back
+    const { html } = await make({ paper: 'letter-2up', area, fold: true });
+    const sides = html.split('<div class="sheet2">').slice(1);
+    expect(sides[1]).toMatch(/^<section class="page verso[^>]*>.*?<h1 class="sec">Contents<\/h1><ul class="index">/s);
+    // page 2 holds the list, so the first badges are on page 3
+    expect(sides[1]).toMatch(/Trees \d+<span class="dots"><\/span><span>3<\/span>/);
+    expect(html).not.toContain('<span>Index</span>');
+  });
+});
+
+describe('a booklet for each Area, in one report', () => {
+  it('lays the Areas out back to back, each a whole booklet starting with its cover sheet', async () => {
+    for (let i = 0; i < 6; i++) seedBadge();                                  // Discover the Outdoors
+    for (let i = 0; i < 7; i++) {
+      const { badge } = seedBadge();
+      db.prepare(`UPDATE badges SET category = 'Discover Art' WHERE id = ?`).run(badge.id);
+    }
+    const res = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'catalog', options: { paper: 'letter-2up', fold: true, each: true } });
+    expect(res.status).toBe(201);
+    const report = (await request(app).get(`/api/print/reports/${res.body.id}`).set(as(kid.token))).body;
+    const html = (await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token))).text;
+    expect(report.options.each).toBe(true);
+    expect(report.notes[0]).toMatch(/^2 booklets on \d+ sheets of Letter/);
+    expect(report.notes.slice(1).map((n) => n.split(':')[0])).toEqual(['Art', 'Outdoors']);
+    // one document, and each booklet opens on a fresh sheet with its own cover
+    expect(html.match(/<body>/g)).toHaveLength(1);
+    const sides = html.split('<div class="sheet2">').slice(1);
+    const covers = sides.map((s, i) => (/title-page/.test(s) ? i : -1)).filter((i) => i >= 0);
+    expect(covers).toHaveLength(2);
+    expect(covers.every((i) => i % 2 === 0)).toBe(true);                      // a cover is always on the outside of a sheet
+    expect(sides.length % 2).toBe(0);
+    const sheetsNoted = report.notes.slice(1).map((n) => Number(n.match(/: (\d+) sheets/)[1]));
+    expect(covers[1]).toBe(sheetsNoted[0] * 2);                               // the second booklet starts where the note says
+
+    // without folding there is nothing to make one each of
+    const flat = await request(app).post('/api/print/reports').set(as(kid.token))
+      .send({ kind: 'catalog', options: { paper: 'letter-2up', each: true } });
+    expect((await request(app).get(`/api/print/reports/${flat.body.id}`).set(as(kid.token))).body.options.each).toBe(false);
+  });
+});
+
 describe('two-sided, two-up sheets', () => {
   it('remembers the choice only for two-up paper, so the report page knows to rearrange the pages', async () => {
     const { badge, opts } = seedBadge();

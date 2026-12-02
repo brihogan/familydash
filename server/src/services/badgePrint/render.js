@@ -46,6 +46,8 @@ export function renderHandbook(opts = {}, data = {}) {
   // paper that goes through the printer.
   const TWO_UP = PAPER === 'letter-2up';
   const PRINT  = TWO_UP ? { w: SHEET.w * 2, h: SHEET.h } : SHEET;
+  // The two-up catalogue as a booklet: fold the stack in half and staple the spine.
+  const FOLD   = TWO_UP && flag('fold') && MODE === 'catalog';
   // Margins of the flowing sheets. With room for a hole punch, the binding edge
   // (the left of each page) is wide enough to clear a three-ring hole, which
   // reaches about 17mm in from the paper's edge. Two-sided sheets alternate the
@@ -297,6 +299,22 @@ export function renderHandbook(opts = {}, data = {}) {
     const contentsIdx = wantContents
       ? page('', { folio: false, cls: 'contents-page' }) - 1   // placeholder, filled below
       : -1;
+    // A one-Area booklet has no sections to list, so its A–Z list of badges is
+    // its contents and starts on the inside of the cover, not at the back.
+    // The list's own pages come first, so they are reserved before the cards
+    // are numbered and filled in afterwards.
+    const entries = [...badges].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const PER = 38 * 2;            // two columns, sized to the A5 text block
+    const PER_TITLED = 33 * 2;     // the first page of a list that carries a heading
+    const listFirst = FOLD && INDEX && !wantContents;
+    const listChunks = [];
+    for (let i = 0; i < entries.length;) {
+      const take = listFirst && i === 0 ? PER_TITLED : PER;
+      listChunks.push(entries.slice(i, i + take)); i += take;
+    }
+    const listHtml = (chunk) => `<ul class="index">${chunk.map((b) =>
+      `<li>${esc(b.name)}<span class="dots"></span><span>${pageOf.get(b.id) ?? ''}</span></li>`).join('')}</ul>`;
+    const listIdx = listFirst ? listChunks.map(() => page('', { head: 'Contents' }) - 1) : [];
 
     const groups = [];
     if (SECTIONS) {
@@ -333,16 +351,13 @@ export function renderHandbook(opts = {}, data = {}) {
       `</div>`
     );
 
-    if (INDEX) {
-      const entries = [...badges].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-      const PER = 38 * 2; // two columns, sized to the A5 text block
-      for (let i = 0; i < entries.length; i += PER) {
-        const chunk = entries.slice(i, i + PER);
-        page(
-          `<ul class="index">${chunk.map((b) => `<li>${esc(b.name)}<span class="dots"></span><span>${pageOf.get(b.id) ?? ''}</span></li>`).join('')}</ul>`,
-          { head: 'Index' }
-        );
-      }
+    if (listFirst) {
+      listIdx.forEach((idx, j) => {
+        pages[idx] = pages[idx].replace('<div class="body"></div>',
+          `<div class="body">${j === 0 ? '<h1 class="sec">Contents</h1>' : ''}${listHtml(listChunks[j])}</div>`);
+      });
+    } else if (INDEX) {
+      for (const chunk of listChunks) page(listHtml(chunk), { head: 'Index' });
     }
 
     // Books bind in fours: pad to a multiple of 4 so the signature is whole.
@@ -1242,12 +1257,29 @@ export function renderHandbook(opts = {}, data = {}) {
     return out;
   }
 
+  // Fold-and-staple for a booklet: print two-sided flipping on the SHORT edge,
+  // keep the sheets in the order they print, fold the stack in half and staple
+  // the spine. The outermost sheet comes first: back cover beside the cover,
+  // and on its other side page 2 beside the next-to-last page. The middle of
+  // the book is the last sheet.
+  function imposeBooklet(list) {
+    const all = [...list];
+    const blank = `<section class="page blank"></section>`;
+    while (all.length % 4 !== 0) all.push(blank);
+    const n = all.length, out = [];
+    for (let k = 0; k < n / 4; k++) {
+      out.push(`<div class="sheet2">${all[n - 1 - 2 * k]}${all[2 * k]}</div>`);       // outside
+      out.push(`<div class="sheet2">${all[2 * k + 1]}${all[n - 2 - 2 * k]}</div>`);   // inside
+    }
+    return out;
+  }
+
   const html = `<!doctype html>
   <html lang="en"><head><meta charset="utf-8">
   <title>${esc(TITLE)}</title>
   <style>${css}</style>
   </head><body>
-  ${(TWO_UP && MODE === 'catalog' ? impose2up(pages) : pages).join('\n')}
+  ${(FOLD ? imposeBooklet(pages) : TWO_UP && MODE === 'catalog' ? impose2up(pages) : pages).join('\n')}
   </body></html>`;
 
   return {
