@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Booklets lay out the same in Firefox
+
+Firefox ignores column breaks and won't split a table across columns, so "start
+each step on a new page" did nothing and the contents list jumped to its own
+page. The report page now pushes each new-page section down with a spacer, and
+the contents list is rows, not a table. Step types match reworded steps too
+(spacing, prefixes, then the closest wording).
+
 ### 2026-12-02 — Blank back cover, a page per step, trimmable tabs
 
 Every booklet's last page is a blank back cover (sometimes an extra sheet), and

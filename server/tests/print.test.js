@@ -474,9 +474,10 @@ describe('a badge with learning pages, as a booklet', () => {
 
   it('opens with every step as a contents list: tick box, number and type, title, page, date and initials', async () => {
     const { badge, html } = await make({}, async (req) => page(`About ${req.text.slice(0, 12)}`, { check: 'What holds a tree up?' }));
-    const cover = html.slice(html.indexOf('bk-cover'), html.indexOf('</table>'));
+    const cover = html.slice(html.indexOf('<article class="sheet bk-cover"'), html.indexOf('<article class="teach bk-step'));
     expect(cover).toContain('Earned on <span class="rule"></span> Approved by');
-    expect(cover).toContain('<th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th>');
+    expect(cover).toContain('<span class="c-step">Step</span><span class="pg">Page</span><span class="gap wide"></span><span class="d">Date</span><span class="gap"></span><span class="i">Initials</span>');
+    expect(cover).not.toContain('<table');                                   // rows, so a long list can break across pages
     // the step's short title, its number in a pill with the type's icon, and where its section is
     expect(cover).toMatch(/<span class="pn">1<\/span><svg viewBox="0 0 16 16" aria-label="Learn">.*<span class="st">Name the parts of a tree<\/span>/);
     expect(cover).toContain(`data-goto="st-${badge.id}-1"`);
@@ -496,7 +497,7 @@ describe('a badge with learning pages, as a booklet', () => {
 
   it('lists a step with nothing to teach without a page, and leaves out the question when there is none', async () => {
     const { html } = await make({}, async (req) => (/farm/.test(req.text) ? { kind: 'none' } : page('A page')));
-    expect(html).toMatch(/<span class="st">Visit a tree farm<\/span><\/div><\/td><td class="pg">–<\/td>/);
+    expect(html).toMatch(/<span class="st">Visit a tree farm<\/span><\/div><\/div><span class="pg">–<\/span>/);
     expect(html.match(/<header class="bk-sec"/g)).toHaveLength(2);
     expect(html).not.toContain('<aside class="bk-check">');
   });
@@ -528,6 +529,10 @@ describe('a badge with learning pages, as a booklet', () => {
     const { buildPacks } = await import('../src/services/badgePrint/packs.js');
     const rows = [...buildPacks(db, kid.id).packs.get(badge.id).must];
     expect(rows[0].ai_mode).toBe('know');
+    // reworded by a library refresh since: still found if most of the words match
+    db.prepare(`UPDATE task_steps SET name = 'Be able to name the different parts of an oak tree.', description = ''
+      WHERE task_set_id IN (SELECT id FROM task_sets WHERE badge_id = ?) AND name = 'Name the parts of a tree'`).run(badge.id);
+    expect(buildPacks(db, kid.id).packs.get(badge.id).must[0].ai_mode).toBe('know');
   });
 
   it('starts each step on a new page when asked, and otherwise lets them follow on', async () => {

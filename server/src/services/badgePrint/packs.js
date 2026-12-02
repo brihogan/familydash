@@ -82,19 +82,42 @@ export function buildPacks(db, userId, taskSetIds = null) {
   `);
   // What kind of step it is (know, make, go…), from the library row it came
   // from: the step keeps the words it was enrolled with, and the library
-  // classifies its own rows. Same wording first; then the same short title;
-  // then a library text the step's text starts with (a later refresh may have
-  // trimmed a sentence off the end).
-  const modeOf = db.prepare(`
-    SELECT ai_mode FROM (
-      SELECT ai_mode, 1 AS k FROM badge_level_requirements    WHERE badge_id = @b AND text = @t
-      UNION ALL SELECT ai_mode, 1 FROM badge_optional_requirements WHERE badge_id = @b AND text = @t
-      UNION ALL SELECT ai_mode, 2 FROM badge_level_requirements    WHERE badge_id = @b AND @s IS NOT NULL AND short_text = @s
-      UNION ALL SELECT ai_mode, 2 FROM badge_optional_requirements WHERE badge_id = @b AND @s IS NOT NULL AND short_text = @s
-      UNION ALL SELECT ai_mode, 3 FROM badge_level_requirements    WHERE badge_id = @b AND length(text) > 20 AND instr(@t, text) = 1
-      UNION ALL SELECT ai_mode, 3 FROM badge_optional_requirements WHERE badge_id = @b AND length(text) > 20 AND instr(@t, text) = 1
-    ) WHERE ai_mode IS NOT NULL ORDER BY k LIMIT 1
+  // classifies its own rows. A library refresh can reword a step since, so the
+  // match is forgiving: the same words ignoring spacing and punctuation; then
+  // the same short title; then one text starting with the other; then the row
+  // sharing the most words, if it shares at least half of them.
+  const libRows = db.prepare(`
+    SELECT badge_id, text, short_text, ai_mode FROM badge_level_requirements WHERE ai_mode IS NOT NULL
+    UNION ALL
+    SELECT badge_id, text, short_text, ai_mode FROM badge_optional_requirements WHERE ai_mode IS NOT NULL
   `);
+  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = (t) => new Set(norm(t).split(' ').filter((w) => w.length > 2));
+  const byBadge = new Map();
+  const libFor = (badgeId) => {
+    if (!byBadge.has(badgeId)) {
+      byBadge.set(badgeId, libRows.all().filter((r) => r.badge_id === badgeId)
+        .map((r) => ({ ...r, n: norm(r.text), s: norm(r.short_text), w: words(r.text) })));
+    }
+    return byBadge.get(badgeId);
+  };
+  const modeOf = (badgeId, text, short) => {
+    const lib = libFor(badgeId);
+    const n = norm(text), s = norm(short);
+    const hit = lib.find((r) => r.n === n)
+      || (s && lib.find((r) => r.s === s))
+      || lib.find((r) => r.n.length > 20 && n.length > 20 && (n.startsWith(r.n) || r.n.startsWith(n)));
+    if (hit) return hit.ai_mode;
+    const w = words(text);
+    let best = null, score = 0;
+    for (const r of lib) {
+      let shared = 0;
+      for (const x of w) if (r.w.has(x)) shared++;
+      const sc = shared / Math.max(1, Math.min(w.size, r.w.size));
+      if (sc > score) { score = sc; best = r; }
+    }
+    return score >= 0.5 ? best.ai_mode : null;
+  };
   const packs = new Map(), callouts = [], rows = [];
   for (const it of items) {
     if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }
@@ -110,7 +133,7 @@ export function buildPacks(db, userId, taskSetIds = null) {
         note: s.done_count ? answersOf.all(s.id, userId).map((a) => a.input_response.trim()).join('\n') : '',
         badgeId: it.badgeId, level: it.level, optional: !!s.is_optional,
       };
-      row.ai_mode = modeOf.get({ b: it.badgeId, t: row.text, s: row.short_text })?.ai_mode || null;
+      row.ai_mode = modeOf(it.badgeId, row.text, row.short_text);
       (s.is_optional ? pool : must).push(row);
       rows.push(row);
     }

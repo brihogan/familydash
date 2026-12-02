@@ -766,11 +766,13 @@ export function renderHandbook(opts = {}, data = {}) {
         `<span class="it">${stepPill(k)}<span><b style="color:${typeColours(k).c}">${STEP_TYPES[k].label}</b>`
         + `<small>${STEP_TYPES[k].hint}</small></span></span>`).join('')}</div>`
       : '';
-    const row = (s) => `<tr><td><div class="row"><span class="box${s.r.done ? ' done' : ''}"></span>${stepPill(s.type, s.n)}`
-      + `<span class="st">${esc(s.title)}</span></div></td>`
-      + `<td class="pg"${s.teach ? ` data-goto="${s.id}"` : ''}>${s.teach ? '' : '–'}</td>`
-      + `<td class="gap wide"></td><td class="d"></td><td class="gap"></td><td class="i"></td></tr>`;
-    const head = (t) => `<tr class="grp"><td colspan="6"><h3 class="req-h">${t}</h3></td></tr>`;
+    // Rows, not a table: a long list has to break across pages, and not every
+    // browser will split a table between the columns the report page lays out.
+    const row = (s) => `<div class="tr"><div class="row"><div class="lead"><span class="box${s.r.done ? ' done' : ''}"></span>${stepPill(s.type, s.n)}`
+      + `<span class="st">${esc(s.title)}</span></div></div>`
+      + `<span class="pg"${s.teach ? ` data-goto="${s.id}"` : ''}>${s.teach ? '' : '–'}</span>`
+      + `<span class="gap wide"></span><span class="d"></span><span class="gap"></span><span class="i"></span></div>`;
+    const head = (t) => `<h3 class="req-h grp">${t}</h3>`;
     const nMust = must.length;
     const cover = `<article class="sheet bk-cover" data-steps="${steps.length}" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">`
       + `<div class="sheet-head">`
@@ -779,10 +781,11 @@ export function renderHandbook(opts = {}, data = {}) {
       + `<h2 class="name">${esc(b.name)}</h2><p class="desc">${esc(b.description || '')}</p>${notice}</div></div>`
       + `<p class="sign">Earned on <span class="rule"></span> Approved by <span class="rule"></span></p>`
       + legend
-      + `<table class="bk-toc"><thead><tr><th>Step</th><th class="pg">Page</th><th></th><th>Date</th><th></th><th>Initials</th></tr></thead><tbody>`
+      + `<div class="bk-toc"><div class="th"><span class="c-step">Step</span><span class="pg">Page</span><span class="gap wide"></span>`
+      + `<span class="d">Date</span><span class="gap"></span><span class="i">Initials</span></div>`
       + (nMust ? head('Everyone does this') + steps.slice(0, nMust).map(row).join('') : '')
       + (steps.length > nMust ? head(poolHead) + steps.slice(nMust).map(row).join('') : '')
-      + `</tbody></table></article>`;
+      + `</div></article>`;
 
     const sections = steps.filter((s) => s.teach).map((s) => {
       const t = s.type ? STEP_TYPES[s.type] : null;
@@ -1320,23 +1323,25 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-legend .it { display: flex; align-items: center; gap: 1.4mm; }
   .bk-legend b { display: block; font: 700 6.4pt/1.15 ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
   .bk-legend small { display: block; font: 400 6.2pt/1.15 ui-sans-serif, system-ui, sans-serif; color: #78716c; }
-  .bk-toc { width: 100%; border-collapse: collapse; margin: 0 0 4mm; font-family: ui-sans-serif, system-ui, sans-serif; }
-  .bk-toc th { font: 700 5.6pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase;
-    color: #a8a29e; text-align: left; padding: 0 0 1.4mm; }
-  .bk-toc th:first-child { padding-left: 17.6mm; }
-  .bk-toc th.pg, .bk-toc td.pg { text-align: right; }
-  .bk-toc td { padding: .95mm 0; vertical-align: middle; border-bottom: 0.2mm solid #eeebe7; }
-  .bk-toc tr { break-inside: avoid; }
-  .bk-toc .row { display: flex; align-items: flex-start; gap: 2mm; }
-  .bk-toc .row .box { margin: .6mm 0 0; }
-  .bk-toc .row .ip { margin-top: .05mm; }
+  .bk-toc { margin: 0 0 4mm; font-family: ui-sans-serif, system-ui, sans-serif; }
+  .bk-toc .th { display: flex; padding: 0 0 1.4mm; break-after: avoid;
+    font: 700 5.6pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #a8a29e; }
+  .bk-toc .th .c-step { flex: 1; padding-left: 17.6mm; }
+  .bk-toc .tr { display: flex; align-items: stretch; break-inside: avoid; }
+  .bk-toc .tr > * { border-bottom: 0.2mm solid #eeebe7; }
+  .bk-toc .row { flex: 1; min-width: 0; display: flex; align-items: center; padding: .95mm 0; }
+  .bk-toc .lead { display: flex; align-items: flex-start; gap: 2mm; }
+  .bk-toc .lead .box { margin: .6mm 0 0; }
+  .bk-toc .lead .ip { margin-top: .05mm; }
   .bk-toc .st { padding-top: .5mm; font: 600 7.8pt/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; color: #1c1917; }
-  .bk-toc td.pg { width: 7mm; padding-left: 1mm; font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
-  .bk-toc td.d { width: 12mm; } .bk-toc td.i { width: 8mm; }
-  .bk-toc td.d, .bk-toc td.i { vertical-align: bottom; border-bottom: 0.25mm solid #a8a29e; }
-  .bk-toc td.gap { width: 1.6mm; } .bk-toc td.gap.wide { width: 4.5mm; }
-  .bk-toc tr.grp td { border: 0; padding: 2.2mm 0 .5mm; }
-  .bk-toc tr.grp .req-h { margin: 0; }
+  .bk-toc .pg { flex: none; width: 7mm; padding-left: 1mm; display: flex; align-items: center; justify-content: flex-end; }
+  .bk-toc .tr .pg { font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
+  .bk-toc .d { flex: none; width: 12mm; } .bk-toc .i { flex: none; width: 8mm; }
+  .bk-toc .tr .d, .bk-toc .tr .i { border-bottom: 0.25mm solid #a8a29e; }
+  .bk-toc .gap { flex: none; width: 1.6mm; } .bk-toc .gap.wide { width: 4.5mm; }
+  .bk-toc .th > * { border: 0; }
+  .bk-toc .grp { margin: 2.2mm 0 .5mm; break-after: avoid; }
+  .bk-toc .th + .grp { margin-top: 2.2mm; }
   .bk-sec { break-inside: avoid; break-after: avoid; margin: 0 0 3.6mm; }
   .bk-sec .eb { display: flex; align-items: center; gap: 2mm; margin: 0 0 2.2mm;
     font: 700 6.2pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .11em; text-transform: uppercase; color: #a8a29e; }

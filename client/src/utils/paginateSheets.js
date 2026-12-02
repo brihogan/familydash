@@ -164,6 +164,7 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
     strip.className = 'page flow hstrip';
     for (const b of blocks) strip.appendChild(b);
     measure.appendChild(strip);
+    forceBreaks(doc, strip, geo);
     const count = Math.max(1, Math.round((strip.scrollWidth - colPx) / pitch) + 1);
     const steps = stepsOf(strip, pitch, geo);
     const ink = getComputedStyle(blocks[0]).getPropertyValue('--ink').trim();
@@ -237,6 +238,30 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
   flow.replaceWith(out);
   measure.remove();
   return { pages: pages.length, sides, layout, booklets };
+}
+
+// What has to start a new page. Column breaks in CSS would say it, but not
+// every browser honours them inside columns (Firefox ignores them), so each of
+// these is pushed down to the top of the next page by a spacer that fills what
+// is left of the one it would have started on.
+const NEW_PAGE = '.bk-front + *, .bk-cover + .bk-step, .bk-step.newpage, .teach-div';
+
+function forceBreaks(doc, strip, geo) {
+  const colH = (geo.h - 2 * geo.my) * PX_PER_MM;
+  for (const el of strip.querySelectorAll(NEW_PAGE)) {
+    // Measure where the element's first line falls: an element that runs on
+    // into the next column reports a box spanning both, so use a probe.
+    const probe = doc.createElement('i');
+    probe.style.cssText = 'display:block;height:0;margin:0;padding:0';
+    el.prepend(probe);
+    const top = probe.getBoundingClientRect().top - strip.getBoundingClientRect().top;
+    probe.remove();
+    if (top < 2) continue;                                       // already at the top of a page
+    const push = doc.createElement('div');
+    push.className = 'pgpush';
+    push.style.cssText = `height:${Math.max(0, colH - top - 1).toFixed(1)}px;margin:0;padding:0;break-inside:avoid`;
+    el.before(push);
+  }
 }
 
 // Where each step's learning section starts in a laid-out strip, and its page
