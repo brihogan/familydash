@@ -489,7 +489,7 @@ describe('a badge with learning pages, as a booklet', () => {
     // each section: its number and type, the page's own title, the step to tick, and the question at the end
     expect(html).toContain(`<article class="teach bk-step" id="st-${badge.id}-1"`);
     expect(html).toMatch(/<span class="ty">Learn<\/span><span>· Everyone does this<\/span>/);
-    expect(html).toMatch(/<div class="bk-task"><span class="box"><\/span><div><b>Name the parts of a tree<\/b><span class="full">Be able to name/);
+    expect(html).toMatch(/<div class="bk-task"><span class="box"><\/span><div><b>Name the parts of a tree<\/b><div class="full"><p>Be able to name/);
     expect(html.match(/<aside class="bk-check">/g)).toHaveLength(3);
     expect(html).toContain('<p class="q">What holds a tree up?</p>');
     expect(html).not.toContain('<article class="teach-div"');                                   // the contents replaces the old title page

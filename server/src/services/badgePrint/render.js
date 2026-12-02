@@ -802,7 +802,10 @@ export function renderHandbook(opts = {}, data = {}) {
     const sections = steps.filter((s) => s.teach).map((s) => {
       const t = s.type ? STEP_TYPES[s.type] : null;
       const text = String(s.r.text || '').trim();
-      const full = sameWords(text, s.title) ? '' : `<span class="full">${esc(text)}</span>`;
+      // the step's own words under its title; a bulleted section prints as a list (as on a sheet)
+      const full = sameWords(text, s.title) ? '' : `<div class="full">${stepTextBlocks(text).map((x) => (x.type === 'ul'
+        ? `<ul>${x.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`
+        : `<p>${esc(x.text)}</p>`)).join('')}</div>`;
       const headHtml = `<header class="bk-sec" data-step-head="${s.n}" data-short="${esc(s.title)}" data-colour="${typeColours(s.type).c}">`
         + `<div class="eb" style="--pc:${typeColours(s.type).c}">${stepPill(s.type, s.n)}`
         + (t ? `<span class="ty">${t.label}</span><span>· ${esc(s.group)}</span>` : `<span>${esc(s.group)}</span>`)
@@ -1367,7 +1370,12 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-task { display: flex; gap: 2mm; align-items: flex-start; padding: 2mm 2.4mm; background: var(--wash); border-radius: 1.4mm; }
   .bk-task .box { width: 3.6mm; height: 3.6mm; margin-top: .1mm; border-color: var(--ink); border-width: .35mm; }
   .bk-task b { display: block; font: 700 8.2pt/1.3 ui-sans-serif, system-ui, sans-serif; color: #1c1917; }
-  .bk-task .full { display: block; margin-top: .6mm; font: 400 7.2pt/1.4 ui-sans-serif, system-ui, sans-serif; color: #57534e; white-space: pre-line; }
+  .bk-task .full { margin-top: .6mm; font: 400 7.2pt/1.4 ui-sans-serif, system-ui, sans-serif; color: #57534e; }
+  .bk-task .full p { margin: 0; font: inherit; white-space: pre-line; }   /* a line break in the step's words stays one */
+  .bk-task .full p + p { margin-top: .8mm; }
+  .bk-task .full ul { margin: .6mm 0 0; padding-left: 3.6mm; list-style: disc; }
+  .bk-task .full li { margin: 0 0 .4mm; padding: 0; }
+  .bk-task .full li::marker { color: var(--ink); }
   .bk-check { break-inside: avoid; margin: 4.5mm 0 2mm; padding: 2.6mm 3mm 3mm; border: 0.3mm dashed var(--ink); border-radius: 1.6mm; }
   .bk-check .h { display: flex; align-items: center; gap: 1.6mm; margin: 0 0 1.2mm; font: 700 6.4pt/1 ui-sans-serif, system-ui, sans-serif;
     letter-spacing: .11em; text-transform: uppercase; color: var(--ink); }

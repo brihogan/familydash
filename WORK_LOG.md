@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — A step's bullets print as a list in its booklet box
+
+The step box at the top of a learning section printed the step's words as plain
+text; it now uses stepTextBlocks like the sheets do, so a bulleted section
+(Pocket Knife's soap cuts) is a list and line breaks stay. Checked across the
+library: 214 texts print with a list, none wrongly.
+
 ### 2026-12-02 — Each award starts a page in the awards booklet
 
 The awards share one booklet strip, so they ran on from each other; each now
