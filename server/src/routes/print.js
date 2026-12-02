@@ -61,6 +61,7 @@ const optionsSchema = z.object({
   style: z.enum(STYLES).optional(),
   guide: z.enum(GUIDES).optional(),
   guideName: z.string().max(30).optional(),
+  guideFlavor: z.string().max(200).optional(),
   tone: z.enum(Object.keys(TONES)).optional(),
   lines: z.number().int().min(0).max(5).optional(),
 }).strict();

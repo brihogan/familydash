@@ -14,6 +14,7 @@ import { renderHandbook } from './render.js';
 import { loadLibrary, buildPacks } from './packs.js';
 import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
 import { classifyMissing } from './stepModes.js';
+import { cleanFlavor, ensureFlavor, withFlavor } from './guideFlavor.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
@@ -49,6 +50,8 @@ const clean = (o) => ({
   style: STYLES.includes(o.style) ? o.style : 'plain',
   guide: GUIDES.includes(o.guide) ? o.guide : 'none',
   guideName: String(o.guideName || '').trim().slice(0, 30),
+  // What the guide should be like, in the family's words; only with a guide.
+  guideFlavor: o.guide && o.guide !== 'none' ? cleanFlavor(o.guideFlavor) : '',
   tone: TONES[o.tone] ? o.tone : 'plain',
   lines: Math.max(0, Math.min(5, Number.isFinite(+o.lines) ? Math.round(+o.lines) : 2)),
   area: String(o.area || '').trim().slice(0, 60),
@@ -95,7 +98,11 @@ function renderPack(db, person, o, built) {
   const opts = clean(o);
   const lib = loadLibrary(db);
   const teachLookup = opts.includeTeaching
-    ? (b, row) => getCached(db, b.id, row.text, voiceFor(built.packs.get(b.id)?.level, opts.tone)) || null
+    ? (b, row) => {
+      const voice = voiceFor(built.packs.get(b.id)?.level, opts.tone);
+      const entry = getCached(db, b.id, row.text, voice) || null;
+      return withFlavor(db, entry, { badgeId: b.id, text: row.text, voice, guide: opts.guide, flavor: opts.guideFlavor });
+    }
     : undefined;
   return renderHandbook({
     mode: 'worksheet', paper: opts.paper, for: person.name, lines: opts.lines, punch: opts.punch,
@@ -190,7 +197,7 @@ export function createCatalogReport(db, { familyId, createdBy, options }) {
  * the writing carries on after this returns — `started` is its promise, for
  * tests and for nothing else.
  */
-export function createPackReport(db, { familyId, createdBy, person, options, write }) {
+export function createPackReport(db, { familyId, createdBy, person, options, write, flavorWrite }) {
   const opts = clean(options);
   const built = buildPacks(db, person.id, opts.taskSetIds);
   if (!built.packs.size) throw Object.assign(new Error('Nothing to print — no badges or awards are selected.'), { status: 400 });
@@ -226,6 +233,11 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
         throw new Error(`None of the ${res.total} learning pages could be written. ${res.lastError || ''}`.trim());
       }
       if (res.failed) notes.push(`${res.failed} learning page${res.failed === 1 ? '' : 's'} could not be written and ${res.failed === 1 ? 'is' : 'are'} missing. Generate again to retry — the rest are kept.`);
+      if (opts.guideFlavor && opts.guide !== 'none') {
+        const f = await ensureFlavor({ db, rows: built.rows, tone: opts.tone, guide: opts.guide, flavor: opts.guideFlavor,
+          ...(flavorWrite ? { write: flavorWrite } : write ? { write: async ({ asides }) => asides } : {}) });
+        if (f.failed) notes.push(`The guide's remarks on ${f.failed} page${f.failed === 1 ? '' : 's'} could not be rewritten in the flavor asked for, so they are as usual there.`);
+      }
       if (res.skipped) notes.push(`${res.skipped} requirement${res.skipped === 1 ? ' has' : 's have'} no learning page yet: one report writes at most ${TEACHING_LIMIT} new pages. Generate again to continue.`);
       const out = renderPack(db, person, opts, built);
       db.prepare(`UPDATE print_reports SET status = 'ready', html = ?, notes = ?, finished_at = datetime('now') WHERE id = ?`)

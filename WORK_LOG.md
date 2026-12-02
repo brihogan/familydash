@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Guide flavor
+
+"What the guide is like" beside the guide's name (e.g. "extra sweet, says what's
+up doc"): a learning-pages report rewrites only the guide's speech bubbles in
+that character, one small Haiku call per page, cached per page, guide and
+flavor (guide_flavor table, v103; services/badgePrint/guideFlavor.js). Kept
+kind for children whatever is asked.
+
 ### 2026-12-02 — Curiosity Untamed logo on covers, a bunny guide, the kitten sits
 
 The logo is near the top of an Area's catalogue cover and small near the bottom

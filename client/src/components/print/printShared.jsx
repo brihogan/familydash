@@ -14,9 +14,27 @@ export const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', '
 export const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
 export const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid', bunny: 'A bunny' };
 export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus', bunny: 'Clover' };
+// Examples shown in the empty "what the guide is like" box.
+export const FLAVOR_HINT = { kitten: 'e.g. purrs a lot, loves naps', doodle: 'e.g. makes terrible puns', bunny: "e.g. says “what's up, doc?” now and then, extra sweet" };
+
+/** What the guide should be like, in the family's words: rewrites only its speech bubbles. */
+export function GuideFlavorField({ prefs, setPref }) {
+  if (!prefs.guide || prefs.guide === 'none') return null;
+  return (
+    <div className="w-full">
+      <span className={label}>What {prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || 'the guide'} is like <span className="font-normal text-gray-400">(optional)</span></span>
+      <input value={prefs.guideFlavor || ''} maxLength={200} placeholder={FLAVOR_HINT[prefs.guide] || 'e.g. extra sweet'}
+        onChange={(e) => setPref({ guideFlavor: e.target.value })} className={`${field} w-full`} />
+      <span className="block text-[11px] text-gray-400 mt-1">
+        Only the guide’s speech bubbles change. The first time with a new wish it adds a little AI use (a fraction of a cent a page); after that it’s kept.
+      </span>
+    </div>
+  );
+}
+
 export const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
 // `order`: the person's badges and awards (task set ids) in the order they print.
-export const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet', stepPages: false, order: [] };
+export const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', guideFlavor: '', style: 'plain', layout: 'booklet', stepPages: false, order: [] };
 // In a booklet the choice is one badge, or every award together.
 export const AWARDS = '__awards__';
 

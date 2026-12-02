@@ -29,7 +29,7 @@ const enroll = (token, kidId, badgeId, selectedOptionalIds) =>
 
 let fam, kid, other;
 beforeEach(() => {
-  db.exec('DELETE FROM print_reports; DELETE FROM badge_teaching;');
+  db.exec('DELETE FROM print_reports; DELETE FROM badge_teaching; DELETE FROM guide_flavor;');
   fam = seedFamily();
   [kid, other] = fam.kids;
   db.prepare(`UPDATE users SET badge_level = 'level1', max_active_badges = 5 WHERE family_id = ?`).run(fam.family.id);
@@ -628,6 +628,35 @@ describe('a badge with learning pages, as a booklet', () => {
     const first = (html) => (at(html, one.badge) < at(html, two.badge) ? 'one' : 'two');
     expect(first(await make([ts(one.badge), ts(two.badge)]))).toBe('one');
     expect(first(await make([ts(two.badge), ts(one.badge)]))).toBe('two');
+  });
+
+  it('rewrites only the guide\'s remarks in the flavor asked for, once', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const write = async () => page('A page', { asides: [{ after: 0, pose: 'point', text: 'Roots drink water.' }] });
+    const flavored = [];
+    const flavorWrite = async ({ asides, flavor }) => { flavored.push(flavor); return asides.map((a) => ({ ...a, pose: 'wave', text: `What's up, doc? ${a.text}` })); };
+    const make = async (extra) => {
+      const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+        options: { includeTeaching: true, guide: 'bunny', ...extra }, write, flavorWrite });
+      await r.started;
+      return db.prepare('SELECT html, options FROM print_reports WHERE id = ?').get(r.id);
+    };
+    const plain = await make({});
+    expect(plain.html).toContain('<p>Roots drink water.</p>');
+    expect(flavored).toHaveLength(0);                                         // no flavor, no rewriting
+
+    const sweet = await make({ guideFlavor: "  says what's up doc  " });
+    expect(JSON.parse(sweet.options).guideFlavor).toBe("says what's up doc");
+    expect(sweet.html).toContain("<p>What's up, doc? Roots drink water.</p>");
+    expect(sweet.html).toContain('<p>Roots hold the tree up.</p>');            // the page itself is as written
+    const calls = flavored.length;
+    expect(calls).toBeGreaterThan(0);
+    await make({ guideFlavor: "says what's up doc" });
+    expect(flavored).toHaveLength(calls);                                     // kept: the same flavor costs nothing again
+
+    const none = await make({ guide: 'none', guideFlavor: 'extra sweet' });
+    expect(JSON.parse(none.options).guideFlavor).toBe('');                   // no guide, no flavor
   });
 
   it('names a report after what is in it, so a saved PDF is called that too', async () => {

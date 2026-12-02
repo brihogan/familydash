@@ -1463,4 +1463,22 @@ export function runMigrations(db) {
   // (services/badgePrint/stepModes.js) and remembers it here.
   try { db.exec(`ALTER TABLE task_steps ADD COLUMN ai_mode TEXT`); } catch (_) {}
 
+  // v103: guide flavor. A learning page's guide remarks rewritten in the
+  // character a family asked for ("extra sweet", "says what's up doc"), cached
+  // per page, guide and flavor (services/badgePrint/guideFlavor.js).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS guide_flavor (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      badge_id    INTEGER NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
+      text_hash   TEXT    NOT NULL,
+      voice       TEXT    NOT NULL,
+      flavor_hash TEXT    NOT NULL,
+      guide       TEXT    NOT NULL,
+      flavor      TEXT    NOT NULL,
+      asides      TEXT    NOT NULL,
+      created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (badge_id, text_hash, voice, flavor_hash)
+    );
+  `);
+
 }

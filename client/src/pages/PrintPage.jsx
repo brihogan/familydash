@@ -5,7 +5,7 @@ import { faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSpar
 import { printApi } from '../api/print.api.js';
 import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
 import {
-  PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
+  PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, GuideFlavorField, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
   orderItems, withGroupOrder, field, primary, label, Select, PrintItemList,
 } from '../components/print/printShared.jsx';
 
@@ -119,6 +119,7 @@ export default function PrintPage() {
       punch: asBooklet ? false : punch,
       tone: prefs.tone, guide: prefs.guide, style: prefs.style,
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
+      guideFlavor: prefs.guide !== 'none' ? (prefs.guideFlavor || '').trim() : '',
     };
   }, [paper, duplex, punch, asBooklet, awardsBooklet, bookletPick, ordered, chosen, prefs, overview]);
   const count = options.taskSetIds.length;
@@ -424,6 +425,7 @@ export default function PrintPage() {
                       </div>
                     )}
                   </div>
+                  <GuideFlavorField prefs={prefs} setPref={setPref} />
                   <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer" title="Each step's section begins at the top of a page, so it is easy to find and to hand out. Uses more paper.">
                     <input type="checkbox" checked={!!prefs.stepPages} onChange={(e) => setPref({ stepPages: e.target.checked })} className="accent-brand-500 w-4 h-4" />
                     Start each step on a new page
