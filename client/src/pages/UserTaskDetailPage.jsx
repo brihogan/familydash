@@ -3353,6 +3353,17 @@ export default function UserTaskDetailPage() {
                     <FontAwesomeIcon icon={faTableCells} className="text-sm" />
                   </button>
                 )}
+                {taskSet.badge_id != null && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/print?for=${userId}&taskSet=${taskSetId}`)}
+                    className="w-7 h-7 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                    aria-label="Print this badge"
+                    title="Print this badge"
+                  >
+                    <FontAwesomeIcon icon={faPrint} className="text-sm" />
+                  </button>
+                )}
               </div>
             </div>{/* /flex header */}
             {taskSet.description && (
