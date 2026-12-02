@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — A step that asks you to try something is Action
+
+reclassActionSteps.mjs also moves a step with a sentence anywhere starting
+Try / Taste / Sample (not "try to / for / and find") to do: Food Around the
+World's spice combinations and 21 more, run on prod (list in
+/data/reclass-try-20261202.json).
+
 ### 2026-12-02 — "Keep track" after the question, and "Try" steps are Action
 
 After Check yourself, a counted step ("at least three different countries") gets

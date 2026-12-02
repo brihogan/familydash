@@ -7,7 +7,8 @@
  * subject rather than their action: Food Around the World's "Try food from at
  * least three different countries" came out as media, so it printed as Learn.
  * A step that opens with a hands-on verb is an Action step: make for the
- * making verbs, do for the rest. Library rows and steps classified on their
+ * making verbs, do for the rest; and so is a step with a sentence anywhere
+ * that asks to try, taste or sample something. Library rows and steps classified on their
  * own (task_steps.ai_mode) both. Writes a JSON list of every change.
  *
  *   node server/scripts/reclassActionSteps.mjs --dry
@@ -31,8 +32,14 @@ const verb = (t) => (strip(t).match(/^[A-Za-z]+/) || [''])[0].toLowerCase();
 // Not actions, though they start like one: a list made by finding things out,
 // showing what you know, or a verb that is the sentence's subject ("Dance has…").
 const NOT_ACTION = /^(?:(?:make|create)\s+(?:a\s+|\w+\s+)?lists?\b|demonstrate\s+(?:an?\s+|your\s+)?(?:understanding|knowledge)\b|prepare\s+for\b|\w+\s+(?:has|have|is|are|was|were)\b)/i;
+// Asked to try, taste or sample something anywhere in the step, not just in
+// its first sentence ("Learn about popular spice combinations… Try foods that
+// use at least three of them"): trying is doing. Not "try to / try for / try
+// and find", which mean attempt or find out.
+const TRY_SENTENCE = /(?:^|[.!?]\s+|\n\s*)(?:[*•-]\s*)?(?:try|taste|sample)\b(?!\s+(?:to|for|and\s+find)\b)/i;
 const target = (r) => (NOT_ACTION.test(strip(r.text)) ? null
-  : MAKE.has(verb(r.text)) ? 'make' : DO.has(verb(r.text)) ? 'do' : null);
+  : MAKE.has(verb(r.text)) ? 'make' : DO.has(verb(r.text)) ? 'do'
+  : TRY_SENTENCE.test(r.text) ? 'do' : null);
 
 const tables = [
   ['badge_level_requirements', db.prepare(`SELECT id, text, ai_mode FROM badge_level_requirements WHERE ai_mode IN ('know','media')`).all()],
