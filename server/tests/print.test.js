@@ -701,6 +701,17 @@ describe('binder covers', () => {
   });
 });
 
+describe('levels and awards sheet', () => {
+  it('makes the sheet from the Print page, at the paper asked for', async () => {
+    const r = await request(app).post('/api/print/reports').set(as(fam.parentToken)).send({ kind: 'levels', options: { paper: 'letter-2up', punch: true } });
+    expect(r.status).toBe(201);
+    expect(r.body.title).toBe('Levels and awards');
+    const html = (await request(app).get(`/api/print/reports/${r.body.id}/html`).set(as(fam.parentToken))).text;
+    expect(html).toContain('Badge levels');
+    expect(html.match(/class="cell"/g)).toHaveLength(4);
+  });
+});
+
 describe('awards on paper', () => {
   it('ticks the steps of an award already done in the app', async () => {
     n++;
