@@ -183,10 +183,11 @@ export default function PrintPage() {
   };
 
   const [levelsPaper, setLevelsPaper] = useState('letter');
+  const [levelsPunch, setLevelsPunch] = useState(false);
   const makeLevels = async () => {
     setBusy('levels'); setError('');
     try {
-      const r = await printApi.create({ kind: 'levels', options: { paper: levelsPaper } });
+      const r = await printApi.create({ kind: 'levels', options: { paper: levelsPaper, punch: levelsPunch } });
       navigate(`/print/report/${r.id}`);
     } catch (e) { say(e, 'Could not make the levels sheet.'); } finally { setBusy(''); }
   };
@@ -325,6 +326,10 @@ export default function PrintPage() {
               'half-letter': 'Half Letter paper', a4: 'A4', a5: 'A5',
             }} />
           </div>
+          <label className="flex items-center gap-2 py-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
+            <input type="checkbox" checked={levelsPunch} onChange={(e) => setLevelsPunch(e.target.checked)} className="accent-brand-500 w-4 h-4" />
+            Room for a hole punch
+          </label>
           <button onClick={makeLevels} disabled={busy === 'levels'} className={primary}>
             <FontAwesomeIcon icon={faPrint} className="mr-2" />
             {busy === 'levels' ? 'Laying it out…' : 'Print the levels sheet'}

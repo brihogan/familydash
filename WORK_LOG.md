@@ -2,6 +2,11 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Levels sheet: room for a hole punch
+
+Optional punch margin on the levels sheet: nothing within 20mm of the binding
+edge (left on the front, right on the back); the page scales to fit the rest.
+
 ### 2026-12-02 — Level 3 is the Lizard
 
 Level 3's animal is now a Lizard 🦎 (was Butterfly), in the app's level labels

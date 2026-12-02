@@ -29,12 +29,19 @@ export const LEVEL_PAPERS = {
   letter: [215.9, 279.4], a4: [210, 297], 'half-letter': [139.7, 215.9], a5: [148, 210], 'letter-2up': [139.7, 215.9],
 };
 
-export function renderLevelsSheet({ awards, people = [], logo = null, paper = 'letter' }) {
+export function renderLevelsSheet({ awards, people = [], logo = null, paper = 'letter', punch = false }) {
   if (!LEVEL_PAPERS[paper]) paper = 'letter';
   const [W, H] = LEVEL_PAPERS[paper];
   const twoUp = paper === 'letter-2up';
-  const k = Math.min(W / 215.9, H / 279.4);
-  const left = ((W - 215.9 * k) / 2).toFixed(2), top = ((H - 279.4 * k) / 2).toFixed(2);
+  // With a hole punch, nothing comes within 20mm of the binding edge: the left
+  // on the front and, printed two-sided, the right on the back.
+  const BIND = 20, PAD = 17;
+  const fit = (avail) => Math.min(avail / 215.9, H / 279.4);
+  let k = fit(W), strip = 0;
+  if (punch) { strip = Math.max(0, BIND - PAD * k); k = fit(W - strip); strip = Math.max(0, BIND - PAD * k); k = fit(W - strip); }
+  const spare = W - strip - 215.9 * k;
+  const top = ((H - 279.4 * k) / 2).toFixed(2);
+  const leftFront = (strip + spare / 2).toFixed(2), leftBack = (spare / 2).toFixed(2);
   const who = (key) => people.filter((p) => p.badge_level === key)
     .map((p) => `<span class="who"><i style="background:${okColour(p.avatar_color)}">${esc(p.avatar_emoji || (p.name || '?')[0])}</i>${esc(p.name)}</span>`).join('');
   const levels = LEVELS.map((l) => `<div class="lv">
@@ -59,7 +66,7 @@ export function renderLevelsSheet({ awards, people = [], logo = null, paper = 'l
   .sheet { display: flex; width: ${twoUp ? 279.4 : W}mm; height: ${H}mm; break-after: page; page-break-after: always; overflow: hidden; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .cell { position: relative; width: ${W}mm; height: ${H}mm; overflow: hidden; }
-  .pg { position: absolute; left: ${left}mm; top: ${top}mm; box-sizing: border-box; width: 215.9mm; height: 279.4mm; padding: 16mm 17mm 14mm;
+  .pg { position: absolute; top: ${top}mm; box-sizing: border-box; width: 215.9mm; height: 279.4mm; padding: 16mm 17mm 14mm;
     transform: scale(${k.toFixed(4)}); transform-origin: 0 0; }
   header { display: flex; align-items: center; gap: 6mm; margin-bottom: 7mm; }
   header img { width: 38mm; }
@@ -84,7 +91,7 @@ export function renderLevelsSheet({ awards, people = [], logo = null, paper = 'l
   @media screen { html, body { background: #e9e6e0; } body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
     .sheet { background: #fff; box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
   </style></head><body>
-  ${[front, back].map((pg) => `<div class="sheet">${`<div class="cell"><div class="pg">${pg}</div></div>`.repeat(twoUp ? 2 : 1)}</div>`).join('\n')}
+  ${[[front, leftFront], [back, leftBack]].map(([pg, left]) => `<div class="sheet">${`<div class="cell"><div class="pg" style="left:${left}mm">${pg}</div></div>`.repeat(twoUp ? 2 : 1)}</div>`).join('\n')}
   </body></html>`;
 }
 

@@ -302,13 +302,13 @@ export function levelsSheetAwards(db, imgSrc = imageResolver()) {
     .map((a) => ({ name: a.name, description: a.description || '', img: imgSrc(a) }));
 }
 
-export function createLevelsReport(db, { familyId, createdBy, paper }) {
+export function createLevelsReport(db, { familyId, createdBy, paper, punch = false }) {
   const p = LEVEL_PAPERS[paper] ? paper : 'letter';
   const people = db.prepare(`SELECT name, avatar_emoji, avatar_color, badge_level FROM users WHERE family_id = ? AND is_active = 1 ORDER BY name`).all(familyId);
-  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO, paper: p });
+  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO, paper: p, punch: !!punch });
   return insert(db, {
     family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'levels', title: 'Levels and awards',
-    options: JSON.stringify({ paper: p }), status: 'ready', progress_total: 0, html,
+    options: JSON.stringify({ paper: p, punch: !!punch }), status: 'ready', progress_total: 0, html,
     notes: JSON.stringify([p === 'letter-2up'
       ? 'Two copies on one sheet of Letter, printed on both sides, to cut in half: the levels on the front, the awards on the back.'
       : 'One sheet, printed on both sides: the levels on the front, the awards on the back.']),

@@ -31,4 +31,13 @@ describe('levels sheet', () => {
     expect(html.match(/class="cell"/g)).toHaveLength(4);
     expect(html).toContain('size: 279.4mm 215.9mm');
   });
+
+  it('leaves the binding edge clear for a hole punch: left on the front, right on the back', () => {
+    const lefts = (html) => [...html.matchAll(/class="pg" style="left:([\d.]+)mm"/g)].map((m) => +m[1]);
+    const [plainFront, plainBack] = lefts(renderLevelsSheet({ awards: [], paper: 'half-letter' }));
+    const [front, back] = lefts(renderLevelsSheet({ awards: [], paper: 'half-letter', punch: true }));
+    expect(plainFront).toBe(plainBack);
+    expect(front).toBeGreaterThan(plainFront);
+    expect(back).toBeLessThan(front);
+  });
 });
