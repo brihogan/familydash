@@ -100,9 +100,13 @@ export default function PrintPage() {
   // stapled) holds one badge, or every award together. Loose sheets — cut and
   // stacked, or punched for a binder — take any mix of badges and awards.
   const asBooklet = paper === 'letter-2up' && prefs.layout !== 'sheets';
-  const awardsBooklet = asBooklet && bookletPick === AWARDS;
-  // The person's badges and awards in the order they print (dragged into it, kept with their settings).
   const ordered = useMemo(() => orderItems(person?.items || [], prefs.order), [person, prefs.order]);
+  const awardsBooklet = asBooklet && bookletPick === AWARDS;
+  // Only awards chosen: they have no learning pages, so that box is not offered.
+  const pickedItems = !asBooklet ? ordered.filter((i) => chosen.has(i.taskSetId))
+    : awardsBooklet ? ordered.filter((i) => i.isAward) : ordered.filter((i) => i.taskSetId === bookletPick);
+  const onlyAwards = pickedItems.length > 0 && pickedItems.every((i) => i.isAward);
+  // The person's badges and awards in the order they print (dragged into it, kept with their settings).
   const reorder = (group) => (ids) => setPref({ order: withGroupOrder(ordered, group, ids) });
   const options = useMemo(() => {
     const taskSetIds = !asBooklet ? ordered.filter((i) => chosen.has(i.taskSetId)).map((i) => i.taskSetId)
@@ -110,7 +114,7 @@ export default function PrintPage() {
       : bookletPick != null ? [bookletPick] : [];
     // Awards have nothing to teach. In a booklet the fold is the binding, so
     // two-sided and the punch margin no longer apply.
-    const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed && !awardsBooklet;
+    const includeTeaching = !!prefs.includeTeaching && !!overview?.teaching.allowed && !onlyAwards;
     return {
       paper, taskSetIds, lines: Number(prefs.lines), includeTeaching,
       stepPages: includeTeaching && !!prefs.stepPages,
@@ -121,7 +125,7 @@ export default function PrintPage() {
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
       guideFlavor: prefs.guide !== 'none' ? (prefs.guideFlavor || '').trim() : '',
     };
-  }, [paper, duplex, punch, asBooklet, awardsBooklet, bookletPick, ordered, chosen, prefs, overview]);
+  }, [paper, duplex, punch, asBooklet, onlyAwards, bookletPick, ordered, chosen, prefs, overview]);
   const count = options.taskSetIds.length;
 
   // What the learning pages would need written — asked before anyone commits.
@@ -438,12 +442,12 @@ export default function PrintPage() {
               )}
             </div>
 
-            <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4">
-              <label className={`flex items-start gap-3 ${teaching.allowed && !awardsBooklet ? 'cursor-pointer' : 'opacity-60'}`}>
+            <div className={`rounded-xl border border-gray-200 dark:border-gray-700 p-3 mb-4 ${onlyAwards ? 'hidden' : ''}`}>
+              <label className={`flex items-start gap-3 ${teaching.allowed ? 'cursor-pointer' : 'opacity-60'}`}>
                 <input
                   type="checkbox"
                   className="accent-brand-500 w-4 h-4 mt-0.5"
-                  disabled={!teaching.allowed || awardsBooklet}
+                  disabled={!teaching.allowed}
                   checked={options.includeTeaching}
                   onChange={(e) => setPref({ includeTeaching: e.target.checked })}
                 />
@@ -452,8 +456,7 @@ export default function PrintPage() {
                     <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-2 text-brand-500" />Add learning pages
                   </span>
                   <span className="block text-xs text-gray-500 dark:text-gray-400">
-                    {awardsBooklet ? 'Awards have no learning pages.'
-                      : teaching.allowed
+                    {teaching.allowed
                       ? 'Each badge opens with its steps as a contents list — tick box, page number, date and initials — then a section for each step that explains the ideas behind it and ends with a question to check what was understood. Written for the level the badge was started at. These take a few minutes the first time and are kept after that.'
                       : teaching.reason}
                   </span>

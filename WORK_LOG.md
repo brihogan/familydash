@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Awards show the badge that earned each step
+
+A done "earn a badge" item on an award sheet shows that badge small, with its
+name, in place of the line to write it on (the picked badge, the named badge, or
+the person's most complete badge in that Area at the award's level, as the app
+does). Learning pages box hidden when only awards are chosen.
+
 ### 2026-12-02 — Award steps done in the app are ticked on paper
 
 buildPacks loads each award's own steps and whether they're done; the award

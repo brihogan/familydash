@@ -723,6 +723,8 @@ export function renderHandbook(opts = {}, data = {}) {
     const src = x && imgSrc(x);
     return src ? `<img class="thumb" src="${esc(src)}" alt="">` : `<span class="thumb ph">${esc((x && x.emoji) || '★')}</span>`;
   };
+  // The badge that earned a step: small, with its name.
+  const earnedChip = (x) => `<span class="earned">${thumb(x)}<span class="en">${esc(x.name)}</span></span>`;
   const tile = (x, label, done = false) =>
     `<div class="aw-tile">${thumb(x).replace('class="thumb', 'class="thumb big')}`
     + `<p class="tn">${esc(label)}</p><p class="tl"><span class="box${done ? ' done' : ''}"></span>earned<i></i></p></div>`;
@@ -736,18 +738,15 @@ export function renderHandbook(opts = {}, data = {}) {
     const mine = (PACKS && PACKS.get(b.id)?.awardSteps) || [];
     const used = new Set();
     const take = (test) => { const i = mine.findIndex((m, j) => !used.has(j) && test(m)); if (i < 0) return null; used.add(i); return mine[i]; };
-    return (st) => {
-      const hit = take((m) => sameText(m.name, st.text))
+    return (st) => take((m) => sameText(m.name, st.text))
         || (st.badge && take((m) => m.badgeId === st.badge.id))
-        || (st.area && take((m) => m.area === st.area));
-      return !!hit?.done;
-    };
+        || (st.area && take((m) => m.area === st.area)) || null;
   }
 
   function awardBody(b, lvl) {
     const { steps, cfg } = awardSteps(b, lvl.key);
     const isDone = awardDone(b);
-    for (const st of steps) st.done = isDone(st);
+    for (const st of steps) { const hit = isDone(st); st.done = !!hit?.done; st.earned = st.done ? hit.earned : null; }
     const box = (st) => `<span class="box${st.done ? ' done' : ''}"></span>`;
     const h = (t) => `<h3 class="req-h">${esc(t)}</h3>`;
     switch (b.award_type) {
@@ -761,7 +760,7 @@ export function renderHandbook(opts = {}, data = {}) {
             : `Carried from ${(LEVELS.find((l) => l.key === lv) || {}).label || lv}`;
           return h(lab) + `<ul class="aw-list${items.length > 8 ? ' cols' : ''}">` + items.map((st) =>
             `<li>${box(st)}${st.kind === 'badge' ? thumb(st.badge) : ''}`
-            + `<span class="t">${esc(st.text)}</span>${st.kind === 'area' ? '<i class="fill"></i>' : ''}</li>`).join('') + `</ul>`;
+            + `<span class="t">${esc(st.text)}</span>${st.kind === 'area' ? (st.earned ? earnedChip(st.earned) : '<i class="fill"></i>') : ''}</li>`).join('') + `</ul>`;
         }).join('');
       }
       case 'specific_badges':
@@ -772,7 +771,7 @@ export function renderHandbook(opts = {}, data = {}) {
           + `<div class="aw-areas">` + steps.map((st) => {
             const hue = CATEGORY_HUE[st.area] || { ink: '#78716c' };
             return `<div class="aw-area">${box(st)}<span class="chip" style="background:${hue.ink}"></span>`
-              + `<b>${esc(st.text)}</b><span class="lab">badge</span><i></i></div>`;
+              + `<b>${esc(st.text)}</b>${st.earned ? earnedChip(st.earned) : '<span class="lab">badge</span><i></i>'}</div>`;
           }).join('') + `</div>`;
       case 'count_at_level': {
         const n = Number(cfg.min) || 100;
@@ -1396,6 +1395,13 @@ export function renderHandbook(opts = {}, data = {}) {
   .aw-area b { flex: none; width: 36mm; font-weight: 600; }
   .aw-area .lab { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.4pt; color: #a8a29e; }
   .aw-area i { flex: 1; height: 4mm; border-bottom: 0.2mm solid #cfcac3; }
+  /* the badge that earned a step, in place of the line to write it on */
+  .earned { display: inline-flex; align-items: center; gap: 1.4mm; flex: 1; min-width: 0; margin-left: 1mm; }
+  .earned .thumb { width: 5.6mm; height: 5.6mm; margin: 0; }
+  .earned .thumb.ph { font-size: 7pt; }
+  .earned .en { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.2pt; font-weight: 600; color: #44403c;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .aw-list li .earned { flex: none; margin-left: 2mm; }
   .aw-tally { display: grid; grid-template-columns: repeat(10, 1fr); gap: 1.4mm; margin: 0 0 4.5mm; }
   .aw-tally span {
     aspect-ratio: 1; border: 0.25mm solid #a8a29e; border-radius: .9mm; display: flex;

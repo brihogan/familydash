@@ -90,8 +90,22 @@ export function buildPacks(db, userId, taskSetIds = null) {
   `);
   // What kind of step it is (know, make, go…): see services/stepKinds.js.
   const modeOf = stepModeFinder(db);
+  // The badge that earned a done "earn a badge" step, so the sheet can show it:
+  // the one picked for that step, or the badge it names, or (an Area step) the
+  // person's own badge in that Area at the award's level, most complete first,
+  // each used once — the same choice the app's award page makes.
+  const earnedById = db.prepare(`SELECT name, image_file, emoji FROM badges WHERE id = ?`);
+  const earnedByTaskSet = db.prepare(`SELECT b.name, b.image_file, b.emoji FROM task_sets t JOIN badges b ON b.id = t.badge_id WHERE t.id = ?`);
+  const inArea = db.prepare(`
+    SELECT t.id AS ts, b.name, b.image_file, b.emoji,
+      (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_set_id = t.id AND c.user_id = @u) * 1.0
+        / MAX(1, (SELECT COALESCE(SUM(repeat_count), 0) FROM task_steps WHERE task_set_id = t.id AND is_active = 1)) AS pct
+    FROM task_sets t JOIN task_assignments a ON a.task_set_id = t.id JOIN badges b ON b.id = t.badge_id
+    WHERE b.category = @area AND b.is_award = 0 AND t.is_active = 1 AND a.user_id = @u AND a.is_active = 1
+      AND (@lvl IS NULL OR t.badge_level = @lvl)
+    ORDER BY pct DESC, t.id`);
   const awardStepsOf = db.prepare(`
-    SELECT s.name, s.linked_badge_id, s.linked_badge_category, s.repeat_count,
+    SELECT s.name, s.linked_badge_id, s.linked_badge_category, s.linked_task_set_id, s.repeat_count,
            (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = ?) AS done_count
     FROM task_steps s WHERE s.task_set_id = ? AND s.is_active = 1 ORDER BY s.sort_order ASC, s.id ASC
   `);
@@ -99,10 +113,18 @@ export function buildPacks(db, userId, taskSetIds = null) {
   for (const it of items) {
     if (it.isAward) {
       // An award's own steps, and which are done, so its sheet ticks them off.
-      const steps = awardStepsOf.all(userId, it.taskSetId).map((s) => ({
-        name: s.name, badgeId: s.linked_badge_id, area: s.linked_badge_category,
-        done: s.done_count >= Math.max(1, s.repeat_count || 1),
-      }));
+      const taken = new Set();
+      const steps = awardStepsOf.all(userId, it.taskSetId).map((s) => {
+        const done = s.done_count >= Math.max(1, s.repeat_count || 1);
+        let earned = null;
+        if (done && s.linked_task_set_id) earned = earnedByTaskSet.get(s.linked_task_set_id) || null;
+        else if (done && s.linked_badge_id) earned = earnedById.get(s.linked_badge_id) || null;
+        else if (done && s.linked_badge_category) {
+          const pick = inArea.all({ u: userId, area: s.linked_badge_category, lvl: it.level || null }).find((c) => !taken.has(c.ts));
+          if (pick) { taken.add(pick.ts); earned = pick; }
+        }
+        return { name: s.name, badgeId: s.linked_badge_id, area: s.linked_badge_category, done, earned };
+      });
       packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId, awardSteps: steps });
       continue;
     }

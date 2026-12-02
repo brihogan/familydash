@@ -43,12 +43,15 @@ export default function BadgePrintModal({ userId, taskSetId, onClose, onMade }) 
   const ordered = useMemo(() => orderItems(person?.items || [], prefs?.order), [person, prefs?.order]);
   const asBooklet = prefs?.layout !== 'sheets';
   const awardsBooklet = asBooklet && !!item?.isAward;
+  // Only awards chosen: they have no learning pages, so that box is not offered.
+  const picked = !item ? [] : asBooklet ? (item.isAward ? ordered.filter((i) => i.isAward) : [item]) : ordered.filter((i) => chosen.has(i.taskSetId));
+  const onlyAwards = picked.length > 0 && picked.every((i) => i.isAward);
   const options = useMemo(() => {
     if (!prefs || !item) return null;
     const taskSetIds = asBooklet
       ? (item.isAward ? ordered.filter((i) => i.isAward) : [item]).map((i) => i.taskSetId)
       : ordered.filter((i) => chosen.has(i.taskSetId)).map((i) => i.taskSetId);
-    const includeTeaching = teach && !!teaching?.allowed && !awardsBooklet;
+    const includeTeaching = teach && !!teaching?.allowed && !onlyAwards;
     return {
       paper: 'letter-2up', taskSetIds, lines: Number(prefs.lines), includeTeaching,
       stepPages: includeTeaching && !!prefs.stepPages,
@@ -57,7 +60,7 @@ export default function BadgePrintModal({ userId, taskSetId, onClose, onMade }) 
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
       guideFlavor: prefs.guide !== 'none' ? (prefs.guideFlavor || '').trim() : '',
     };
-  }, [prefs, item, asBooklet, awardsBooklet, ordered, chosen, teach, teaching]);
+  }, [prefs, item, asBooklet, onlyAwards, ordered, chosen, teach, teaching]);
 
   // What the learning pages would need writing, before anyone commits.
   useEffect(() => {
@@ -137,16 +140,16 @@ export default function BadgePrintModal({ userId, taskSetId, onClose, onMade }) 
             </div>
           </div>
 
-          <div className="rounded-xl border border-gray-200 dark:border-gray-700 p-3">
-            <label className={`flex items-start gap-3 ${teaching.allowed && !awardsBooklet ? 'cursor-pointer' : 'opacity-60'}`}>
-              <input type="checkbox" className="accent-brand-500 w-4 h-4 mt-0.5" disabled={!teaching.allowed || awardsBooklet}
+          <div className={`rounded-xl border border-gray-200 dark:border-gray-700 p-3 ${onlyAwards ? 'hidden' : ''}`}>
+            <label className={`flex items-start gap-3 ${teaching.allowed ? 'cursor-pointer' : 'opacity-60'}`}>
+              <input type="checkbox" className="accent-brand-500 w-4 h-4 mt-0.5" disabled={!teaching.allowed}
                 checked={!!options?.includeTeaching} onChange={(e) => setTeach(e.target.checked)} />
               <span>
                 <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">
                   <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-2 text-brand-500" />Add learning pages
                 </span>
                 <span className="block text-xs text-gray-500 dark:text-gray-400">
-                  {awardsBooklet ? 'Awards have no learning pages.' : teaching.allowed
+                  {teaching.allowed
                     ? 'A section for each step explaining the ideas behind it, with a question to check what was understood.'
                     : teaching.reason}
                 </span>
