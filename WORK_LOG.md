@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Things to make and do, places to go (Shared page)
+
+At the bottom of /tasks/shared: the family's Action and Visit badge steps still
+to do, grouped by badge, each with the kids who have it (a shared step is one
+line); tap a name to open their badge. GET /api/family/hands-on-steps,
+components/tasks/HandsOnSteps.jsx.
+
 ### 2026-12-02 — Awards show the badge that earned each step
 
 A done "earn a badge" item on an award sheet shows that badge small, with its

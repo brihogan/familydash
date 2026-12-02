@@ -5,6 +5,7 @@ export const familyApi = {
   // Parent-only: task sets 2+ family members share (badges by badge_id, regular
   // sets by task_set_id), each with member avatars + a representative target.
   getSharedTaskSets: () => client.get('/family/shared-task-sets').then((r) => r.data),
+  getHandsOnSteps:   () => client.get('/family/hands-on-steps').then((r) => r.data),
   // Pin/unpin a shared task set for the family (pinned ones sort to the top).
   setSharedPin: (kind, refId, pinned) => client.post('/family/shared-pins', { kind, refId, pinned }).then((r) => r.data),
   getFamilyAccounts: () => client.get('/family/accounts').then((r) => r.data),

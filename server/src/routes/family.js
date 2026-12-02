@@ -6,6 +6,7 @@ import { requireRole } from '../middleware/requireRole.js';
 import { hashPassword, hashPin } from '../services/authService.js';
 import { createDeviceToken } from '../middleware/deviceAuth.js';
 import { listStaticApps } from '../services/staticApps.js';
+import { stepModeFinder } from '../services/stepKinds.js';
 
 const EmojiSchema = z.object({
   avatar_emoji: z.string().max(10).nullable(),
@@ -62,6 +63,57 @@ router.get('/', authenticate, (req, res, next) => {
     // Lets the nav show the Apps page for families without Claude access when
     // there are repo-authored Family Apps to show (server/static-apps/).
     res.json({ family, members, familyAppsCount: listStaticApps().length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── GET /api/family/hands-on-steps ─────────────────────────────────────────
+// Parent-only: the badge steps still to do that mean doing something (Action:
+// make, do) or going somewhere (Visit: go), across the family — for planning
+// what to set up and where to take everyone. Identical steps on the same badge
+// are one row listing every person who has it.
+router.get('/hands-on-steps', authenticate, requireRole('parent'), (req, res, next) => {
+  try {
+    const rows = db.prepare(`
+      SELECT s.id, s.name, s.description, s.ai_mode, s.repeat_count, s.linked_badge_id, s.linked_badge_category,
+             t.id AS task_set_id, t.badge_id, b.name AS badge_name, b.image_file, b.emoji,
+             u.id AS user_id, u.name AS user_name, u.avatar_emoji, u.avatar_color,
+             (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = u.id) AS done
+      FROM task_steps s
+      JOIN task_sets t ON t.id = s.task_set_id
+      JOIN badges b ON b.id = t.badge_id
+      JOIN task_assignments a ON a.task_set_id = t.id
+      JOIN users u ON u.id = a.user_id
+      WHERE u.family_id = ? AND u.is_active = 1 AND a.is_active = 1 AND a.archived_at IS NULL
+        AND t.is_active = 1 AND s.is_active = 1 AND COALESCE(b.is_award, 0) = 0
+      ORDER BY b.name, s.sort_order, s.id
+    `).all(req.user.familyId);
+    const modeOf = stepModeFinder(db);
+    const kindOf = { make: 'action', do: 'action', go: 'visit' };
+    const groups = new Map();
+    for (const r of rows) {
+      if (r.done >= Math.max(1, r.repeat_count || 1)) continue;
+      if (r.linked_badge_id || r.linked_badge_category) continue;    // "earn another badge" steps
+      const hasShort = !!(r.description && String(r.description).trim());
+      const text = hasShort ? r.description : r.name;
+      const kind = kindOf[modeOf(r.badge_id, text, hasShort ? r.name : null) || r.ai_mode];
+      if (!kind) continue;
+      const key = `${kind}|${r.badge_id}|${String(text).toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+      if (!groups.has(key)) {
+        groups.set(key, { kind, badgeId: r.badge_id, badgeName: r.badge_name, imageFile: r.image_file, emoji: r.emoji,
+          title: hasShort ? r.name : r.name, text, people: [] });
+      }
+      const g = groups.get(key);
+      if (!g.people.some((p) => p.id === r.user_id)) {
+        g.people.push({ id: r.user_id, name: r.user_name, avatar_emoji: r.avatar_emoji, avatar_color: r.avatar_color, taskSetId: r.task_set_id });
+      }
+    }
+    const list = [...groups.values()];
+    // Action first, then Visit; shared by the most people first, then by badge.
+    list.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === 'action' ? -1 : 1)
+      || y.people.length - x.people.length || x.badgeName.localeCompare(y.badgeName));
+    res.json({ steps: list });
   } catch (err) {
     next(err);
   }

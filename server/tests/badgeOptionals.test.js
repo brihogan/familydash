@@ -72,4 +72,27 @@ describe('optionals that repeat a step', () => {
     const opts = await request(app).get(`/api/badges/${badge.id}/optionals?level=level1`).set(as(fam.parentToken));
     expect(opts.body.optionals.find((o) => o.req_number === 8).ai_mode).toBe('make');
   });
+
+  it('lists the Action and Visit steps still to do across the family, one line per shared step', async () => {
+    const badge = seedCandles();
+    db.prepare(`UPDATE badge_level_requirements SET ai_mode = 'make' WHERE badge_id = ? AND level = 'level1'`).run(badge.id);
+    db.prepare(`UPDATE badge_optional_requirements SET ai_mode = 'go' WHERE badge_id = ? AND req_number = 8`).run(badge.id);
+    const opt = db.prepare('SELECT id FROM badge_optional_requirements WHERE badge_id = ? AND req_number = 8').get(badge.id).id;
+    const [a, b] = fam.kids;
+    db.prepare(`UPDATE users SET badge_level = 'level1', max_active_badges = 5 WHERE family_id = ?`).run(fam.family.id);
+    for (const k of [a, b]) {
+      const r = await request(app).post(`/api/users/${k.id}/badges/enroll`).set(as(fam.parentToken)).send({ badgeId: badge.id, selectedOptionalIds: [opt] });
+      expect(r.status).toBeLessThan(300);
+    }
+    const res = await request(app).get('/api/family/hands-on-steps').set(as(fam.parentToken));
+    expect(res.status).toBe(200);
+    const mine = res.body.steps.filter((x) => x.badgeId === badge.id);
+    const make = mine.find((x) => x.text === 'Learn what a candle is.');
+    expect(make.kind).toBe('action');
+    expect(make.people.map((p) => p.id).sort()).toEqual([a.id, b.id].sort());   // one line, both kids
+    expect(mine.find((x) => x.kind === 'visit').text).toBe('Make a rolled beeswax candle.');
+    expect(res.body.steps.findIndex((x) => x.kind === 'visit')).toBeGreaterThan(res.body.steps.findIndex((x) => x.kind === 'action'));
+    expect((await request(app).get('/api/family/hands-on-steps').set(as(a.token))).status).toBe(403);   // parents only
+  });
 });
+

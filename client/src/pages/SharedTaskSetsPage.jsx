@@ -9,6 +9,7 @@ import { IconDisplay } from '../components/shared/IconPicker.jsx';
 import { StepMatrixModal } from './UserTaskDetailPage.jsx';
 import { familyApi } from '../api/family.api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import HandsOnSteps from '../components/tasks/HandsOnSteps.jsx';
 
 // Parent view of task sets that 2+ family members are doing (regardless of
 // level). Each row shows the badge/set + who's enrolled; tapping opens the
@@ -21,6 +22,7 @@ export default function SharedTaskSetsPage() {
   const isParent = user?.role === 'parent';
 
   const [items,   setItems]   = useState([]);
+  const [handsOn, setHandsOn] = useState([]);   // Action and Visit steps still to do, family-wide
   const [kids,    setKids]    = useState([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
@@ -30,11 +32,13 @@ export default function SharedTaskSetsPage() {
 
   const load = useCallback(async () => {
     try {
-      const [shared, family] = await Promise.all([
+      const [shared, family, hands] = await Promise.all([
         familyApi.getSharedTaskSets(),
         familyApi.getFamily(),
+        familyApi.getHandsOnSteps().catch(() => ({ steps: [] })),
       ]);
       setItems(shared.taskSets || []);
+      setHandsOn(hands.steps || []);
       setKids((family.members || []).filter((m) => (m.role === 'kid' || !!m.chores_enabled) && m.is_active));
     } catch (err) {
       setError(err?.response?.data?.error || 'Failed to load shared task sets.');
@@ -199,6 +203,10 @@ export default function SharedTaskSetsPage() {
             </div>
           )}
         </>
+      )}
+
+      {!loading && handsOn.length > 0 && (
+        <HandsOnSteps steps={handsOn} onOpen={(p) => navigate(`/tasks/${p.id}/${p.taskSetId}`)} />
       )}
 
       {matrixTarget && (
