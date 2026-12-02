@@ -370,13 +370,13 @@ router.get('/badges/:id', authenticate, (req, res, next) => {
     let optionals;
     if (levelParam && LEVEL_ORDER.includes(levelParam)) {
       optionals = withoutDuplicateOptionals(badgeId, levelParam, db.prepare(
-        `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements
+        `SELECT id, req_number, text, short_text, level, ai_mode FROM badge_optional_requirements
          WHERE badge_id = ? AND (level IS NULL OR level = ?)
          ORDER BY req_number ASC`
       ).all(badgeId, levelParam));
     } else {
       optionals = db.prepare(
-        `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`
+        `SELECT id, req_number, text, short_text, level, ai_mode FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`
       ).all(badgeId);
     }
 
@@ -415,13 +415,13 @@ router.get('/badges/:id/optionals', authenticate, (req, res, next) => {
     let optionals;
     if (levelParam && LEVEL_ORDER.includes(levelParam)) {
       optionals = withoutDuplicateOptionals(badgeId, levelParam, db.prepare(
-        `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements
+        `SELECT id, req_number, text, short_text, level, ai_mode FROM badge_optional_requirements
          WHERE badge_id = ? AND (level IS NULL OR level = ?)
          ORDER BY req_number ASC`
       ).all(badgeId, levelParam), keep);
     } else {
       optionals = db.prepare(
-        `SELECT id, req_number, text, short_text, level FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`
+        `SELECT id, req_number, text, short_text, level, ai_mode FROM badge_optional_requirements WHERE badge_id = ? ORDER BY req_number ASC`
       ).all(badgeId);
     }
 

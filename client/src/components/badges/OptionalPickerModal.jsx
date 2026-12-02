@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import StepTypePill from './StepTypePill.jsx';
 import Modal from '../shared/Modal.jsx';
 import Avatar from '../shared/Avatar.jsx';
 import { renderEarnBadgeRef } from '../../utils/earnBadgeRef.jsx';
@@ -145,6 +146,7 @@ export default function OptionalPickerModal({
                       </div>
                     )}
                   </div>
+                  <StepTypePill mode={opt.ai_mode} text={opt.text} className="self-start mt-0.5" />
                   {/* Co-assignees — other family members doing this optional who
                       haven't finished it, so the kid can choose to team up. */}
                   {coAssignees[opt.id]?.length > 0 && (

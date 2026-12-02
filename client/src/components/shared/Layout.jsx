@@ -20,6 +20,7 @@ import { formatCents } from '../../utils/formatCents.js';
 import InstallPrompt from './InstallPrompt.jsx';
 import QuickActionsFab from './QuickActionsFab.jsx';
 import ErrorBoundary from './ErrorBoundary.jsx';
+import { PrintJobsProvider } from '../../context/PrintJobsContext.jsx';
 import useScrollLock from '../../hooks/useScrollLock.js';
 import useOverscrollGuard from '../../hooks/useOverscrollGuard.js';
 import useSyncStatus from '../../offline/hooks/useSyncStatus.js';
@@ -1215,9 +1216,11 @@ export default function Layout() {
           <div className={location.pathname.startsWith('/print/report') ? '' : 'max-w-6xl mx-auto'}>
             {/* Keyed by pathname so a crashed page resets the boundary when
                 the user navigates elsewhere (otherwise the fallback sticks). */}
+            <PrintJobsProvider>
             <ErrorBoundary key={location.pathname}>
               <Outlet />
             </ErrorBoundary>
+            </PrintJobsProvider>
           </div>
         </main>
 

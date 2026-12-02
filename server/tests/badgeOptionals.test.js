@@ -53,4 +53,23 @@ describe('optionals that repeat a step', () => {
     const all = await request(app).get(`/api/badges/${badge.id}/optionals`).set(as(fam.parentToken));
     expect(numbers(all.body.optionals)).toEqual([8, 9, 10, 11]);
   });
+
+  it('sends each badge step\'s kind with the badge page, for its pill', async () => {
+    const badge = seedCandles();
+    db.prepare(`UPDATE badge_level_requirements SET ai_mode = 'know' WHERE badge_id = ?`).run(badge.id);
+    db.prepare(`UPDATE badge_optional_requirements SET ai_mode = 'make' WHERE badge_id = ? AND req_number = 8`).run(badge.id);
+    const kid = fam.kids[0];
+    db.prepare(`UPDATE users SET badge_level = 'level1', max_active_badges = 5 WHERE id = ?`).run(kid.id);
+    const opt = db.prepare('SELECT id FROM badge_optional_requirements WHERE badge_id = ? AND req_number = 8').get(badge.id).id;
+    const res = await request(app).post(`/api/users/${kid.id}/badges/enroll`).set(as(fam.parentToken)).send({ badgeId: badge.id, selectedOptionalIds: [opt] });
+    expect(res.status).toBeLessThan(300);
+    const ts = db.prepare('SELECT id FROM task_sets WHERE badge_id = ?').get(badge.id).id;
+    const page = await request(app).get(`/api/users/${kid.id}/task-assignments/${ts}`).set(as(fam.parentToken));
+    const kinds = Object.fromEntries(page.body.steps.map((st) => [st.description || st.name, st.kind]));
+    expect(kinds['Learn what a candle is.']).toBe('know');
+    expect(kinds['Make a rolled beeswax candle.']).toBe('make');
+    // and the optionals come with theirs
+    const opts = await request(app).get(`/api/badges/${badge.id}/optionals?level=level1`).set(as(fam.parentToken));
+    expect(opts.body.optionals.find((o) => o.req_number === 8).ai_mode).toBe('make');
+  });
 });

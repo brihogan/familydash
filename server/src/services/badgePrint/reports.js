@@ -19,6 +19,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
   ? dirname(process.env.DATABASE_PATH) : join(here, '..', '..', '..', '..', 'data');
 const badgeImagesDir = join(dataDir, 'uploads', 'badges');
+// Each Area's cover picture: server/assets/area-covers/<area>.jpg, e.g. "Discover the
+// World" → world.jpg, "Discover Health & Safety" → health-safety.jpg.
+const areaCoversDir = join(here, '..', '..', '..', 'assets', 'area-covers');
+export const areaSlug = (area) => String(area || '').replace(/^Discover (the )?/i, '').toLowerCase()
+  .replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const areaCover = (area) => {
+  const file = `${areaSlug(area)}.jpg`;
+  return area && existsSync(join(areaCoversDir, file)) ? `/api/uploads/areas/${file}` : null;
+};
 
 export const PAPERS = ['a5', 'half-letter', 'letter', 'a4', 'letter-2up'];
 export const STYLES = ['plain', 'comic', 'textbook', 'scientific'];
@@ -64,7 +73,7 @@ export function renderCatalog(db, o) {
     area: opts.area || undefined, 'no-type': !!opts.area,
     title: opts.area || 'The Badge Book',
     subtitle: opts.area ? 'Badges in this Area of Discovery' : 'Every badge, by Area of Discovery',
-  }, { lib: loadLibrary(db), imgSrc: imageResolver() });
+  }, { lib: loadLibrary(db), imgSrc: imageResolver(), areaCover });
 }
 
 // What a person's report is called: in the reports list, and as the page's

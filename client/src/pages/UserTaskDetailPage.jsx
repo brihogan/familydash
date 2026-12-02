@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, useLayoutEffect, Fragment } from 'react';
 import useBackClose from '../hooks/useBackClose.js';
+import StepTypePill from '../components/badges/StepTypePill.jsx';
+import { usePrintJobs } from '../context/PrintJobsContext.jsx';
 import { useIsDark } from '../components/tasks/TaskSetCard.jsx';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
@@ -441,6 +443,9 @@ function StepFocusModal({ step, taskSet, onComplete, onClose, onSaveNotes, onSav
               {lvlCfg.label}
             </span>
           )}
+
+          {/* What kind of step: Learn, Action, Visit, Share, Earn */}
+          <StepTypePill mode={step.kind} text={step.description || step.name} className="mt-2" />
 
           {/* Heading + body card.
               • Step WITH a separate full description (summarized long step):
@@ -1346,6 +1351,8 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
         )}
       </div>
 
+      {/* What kind of step: Learn, Action, Visit, Share, Earn */}
+      <StepTypePill mode={step.kind} text={step.description || step.name} className="self-center" />
       {/* Step image (list view — small thumbnail on right) */}
       {step.image && (
         <img
@@ -1742,6 +1749,7 @@ function CompletedStepItem({ step, taskSet, onUndo, canUndo, disabled }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 italic">{step._inputResponse}</p>
         )}
       </div>
+      <StepTypePill mode={step.kind} text={step.description || step.name} className="self-center" />
       {step.image && (
         <img
           src={`/api/uploads/steps/${step.image}`}
@@ -2127,6 +2135,7 @@ export function StepMatrixModal({ userId, taskSetId, onClose, onChanged, onNavig
 export default function UserTaskDetailPage() {
   const { userId, taskSetId } = useParams();
   const navigate = useNavigate();
+  const printJobs = usePrintJobs();   // the print button opens the print window here
   const location = useLocation();
   const { useTickets } = useFamilySettings();
   const { user: viewer } = useAuth();
@@ -2432,6 +2441,23 @@ export default function UserTaskDetailPage() {
     setStepOrder(newFull);
     taskSetsApi.setStepOrder(userId, taskSetId, newFull).catch(() => {});
   }, [orderedSteps, userId, taskSetId]);
+
+  // A step's kind (its Learn / Action… pill) comes with the page's first load;
+  // the add / remove / swap responses leave it off. Keep the kinds already
+  // known, and take a newly added optional's from the pool.
+  const kindsRef = useRef(new Map());
+  useEffect(() => {
+    let changed = false;
+    const next = steps.map((s) => {
+      if (s.kind) { kindsRef.current.set(s.id, s.kind); return s; }
+      const k = kindsRef.current.get(s.id)
+        || (s.badge_opt_req_id && optionalPool?.find((o) => o.id === s.badge_opt_req_id)?.ai_mode);
+      if (!k) return s;
+      changed = true;
+      return { ...s, kind: k };
+    });
+    if (changed) setSteps(next);
+  }, [steps, optionalPool]);
 
   // Auto-load pool for badge task sets so the kid sees options upfront
   useEffect(() => {
@@ -3277,7 +3303,7 @@ export default function UserTaskDetailPage() {
             {taskSet.badge_id != null && (
               <button
                 type="button"
-                onClick={() => navigate(`/print?for=${userId}&taskSet=${taskSetId}`)}
+                onClick={() => printJobs?.openPrintModal({ userId, taskSetId })}
                 className="w-10 h-10 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                 aria-label="Print this badge"
                 title="Print this badge"
@@ -3356,7 +3382,7 @@ export default function UserTaskDetailPage() {
                 {taskSet.badge_id != null && (
                   <button
                     type="button"
-                    onClick={() => navigate(`/print?for=${userId}&taskSet=${taskSetId}`)}
+                    onClick={() => printJobs?.openPrintModal({ userId, taskSetId })}
                     className="w-7 h-7 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
                     aria-label="Print this badge"
                     title="Print this badge"

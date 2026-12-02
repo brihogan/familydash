@@ -6,6 +6,8 @@
  * progress. So a person's sheet is built from THEIR steps, never from the
  * library's current rows — otherwise the paper and the app would disagree.
  */
+import { stepModeFinder } from '../stepKinds.js';
+
 const pickCount = (json, level) => {
   try { return JSON.parse(json || '{}')[level] ?? 0; } catch { return 0; }
 };
@@ -65,6 +67,11 @@ export function listPrintable(db, userId) {
 export function buildPacks(db, userId, taskSetIds = null) {
   const wanted = taskSetIds ? new Set(taskSetIds.map(Number)) : null;
   const items = listPrintable(db, userId).filter((i) => (wanted ? wanted.has(i.taskSetId) : !i.done));
+  // Asked for by id: they print in the order asked (the family drags them into it).
+  if (taskSetIds) {
+    const at = new Map(taskSetIds.map((id, i) => [Number(id), i]));
+    items.sort((a, b) => at.get(a.taskSetId) - at.get(b.taskSetId));
+  }
   const stepsOf = db.prepare(`
     SELECT s.id, s.name, s.description, s.is_optional, s.ai_mode,
            (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = ?) AS done_count,
@@ -81,44 +88,8 @@ export function buildPacks(db, userId, taskSetIds = null) {
     WHERE task_step_id = ? AND user_id = ? AND TRIM(COALESCE(input_response, '')) <> ''
     ORDER BY instance ASC, id ASC
   `);
-  // What kind of step it is (know, make, go…), from the library row it came
-  // from: the step keeps the words it was enrolled with, and the library
-  // classifies its own rows. A library refresh can reword a step since, so the
-  // match is forgiving: the same words ignoring spacing and punctuation; then
-  // the same short title; then one text starting with the other; then the row
-  // sharing the most words, if it shares at least half of them.
-  const libRows = db.prepare(`
-    SELECT badge_id, text, short_text, ai_mode FROM badge_level_requirements WHERE ai_mode IS NOT NULL
-    UNION ALL
-    SELECT badge_id, text, short_text, ai_mode FROM badge_optional_requirements WHERE ai_mode IS NOT NULL
-  `);
-  const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const words = (t) => new Set(norm(t).split(' ').filter((w) => w.length > 2));
-  const byBadge = new Map();
-  const libFor = (badgeId) => {
-    if (!byBadge.has(badgeId)) {
-      byBadge.set(badgeId, libRows.all().filter((r) => r.badge_id === badgeId)
-        .map((r) => ({ ...r, n: norm(r.text), s: norm(r.short_text), w: words(r.text) })));
-    }
-    return byBadge.get(badgeId);
-  };
-  const modeOf = (badgeId, text, short) => {
-    const lib = libFor(badgeId);
-    const n = norm(text), s = norm(short);
-    const hit = lib.find((r) => r.n === n)
-      || (s && lib.find((r) => r.s === s))
-      || lib.find((r) => r.n.length > 20 && n.length > 20 && (n.startsWith(r.n) || r.n.startsWith(n)));
-    if (hit) return hit.ai_mode;
-    const w = words(text);
-    let best = null, score = 0;
-    for (const r of lib) {
-      let shared = 0;
-      for (const x of w) if (r.w.has(x)) shared++;
-      const sc = shared / Math.max(1, Math.min(w.size, r.w.size));
-      if (sc > score) { score = sc; best = r; }
-    }
-    return score >= 0.5 ? best.ai_mode : null;
-  };
+  // What kind of step it is (know, make, go…): see services/stepKinds.js.
+  const modeOf = stepModeFinder(db);
   const packs = new Map(), callouts = [], rows = [];
   for (const it of items) {
     if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }

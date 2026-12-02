@@ -357,16 +357,20 @@ describe('the catalogue as a fold-and-staple booklet', () => {
     const plain = folios((await make({ paper: 'half-letter' })).html);     // pages in reading order
     const { report, html } = await make({ paper: 'letter-2up', fold: true });
     expect(report.options.fold).toBe(true);
-    expect(report.notes[0]).toMatch(new RegExp(`\\(${plain.length / 4} sheets of Letter, folded\\)`));
-    const n = plain.length, expected = [];
-    expect(n % 4).toBe(0);
+    // the last page is a blank back cover: pages fill whole sheets with it
+    const all = [...plain];
+    while ((all.length + 1) % 4) all.push(null);
+    all.push(null);
+    const n = all.length, expected = [];
+    expect(report.notes[0]).toMatch(new RegExp(`\\(${n / 4} sheets of Letter, folded\\)`));
     // sheet k, outside: page n-2k beside page 2k+1; inside: page 2k+2 beside page n-2k-1
-    for (let k = 0; k < n / 4; k++) expected.push(plain[n - 1 - 2 * k], plain[2 * k], plain[2 * k + 1], plain[n - 2 - 2 * k]);
-    expect(folios(html)).toEqual(expected);
+    for (let k = 0; k < n / 4; k++) expected.push(all[n - 1 - 2 * k], all[2 * k], all[2 * k + 1], all[n - 2 - 2 * k]);
+    expect(folios(html)).toEqual(expected.filter((x) => x !== null));
     expect(html.match(/<div class="sheet2">/g)).toHaveLength(n / 2);
     // the first side of paper is the back cover beside the cover; its other side opens with the contents
     const sides = html.split('<div class="sheet2">').slice(1);
     expect(sides[0]).toMatch(/title-page/);
+    expect(sides[0].startsWith('<section class="page blank">')).toBe(true);   // the back cover, beside the cover
     expect(sides[1].indexOf('contents-page')).toBeGreaterThan(-1);
     expect(sides[1].indexOf('contents-page')).toBeLessThan(sides[1].lastIndexOf('<section'));   // on the left half: the inside of the cover
 
@@ -608,6 +612,21 @@ describe('a badge with learning pages, as a booklet', () => {
     expect(html).toContain('<li><span class="box"></span><span>Push Cut – away from you.</span></li><li><span class="box"></span><span>Stop Cut – straight down.</span></li>');
     // thirty minutes is not thirty things
     expect(html.match(/<aside class="bk-track">/g)).toHaveLength(2);
+  });
+
+  it('prints a person\'s badges in the order asked for', async () => {
+    const one = seedBadge(), two = seedBadge();
+    await enroll(fam.parentToken, kid.id, one.badge.id, one.opts);
+    await enroll(fam.parentToken, kid.id, two.badge.id, two.opts);
+    const ts = (b) => db.prepare('SELECT id FROM task_sets WHERE badge_id = ?').get(b.id).id;
+    const make = async (ids) => {
+      const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id, options: { taskSetIds: ids } });
+      return (await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token))).text;
+    };
+    const at = (html, b) => html.indexOf(`<h2 class="name">${b.name}</h2>`);
+    const first = (html) => (at(html, one.badge) < at(html, two.badge) ? 'one' : 'two');
+    expect(first(await make([ts(one.badge), ts(two.badge)]))).toBe('one');
+    expect(first(await make([ts(two.badge), ts(one.badge)]))).toBe('two');
   });
 
   it('names a report after what is in it, so a saved PDF is called that too', async () => {

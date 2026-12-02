@@ -231,6 +231,8 @@ app.get('/api/uploads/badges/by-id/:id', allowBadgeCors, (req, res) => {
   res.sendFile(join(badgeImagesDir, row.image_file));
 });
 app.use('/api/uploads/badges', allowBadgeCors, express.static(badgeImagesDir));
+// The cover picture for each Area of Discovery's catalogue booklet (kept with the code).
+app.use('/api/uploads/areas', allowBadgeCors, express.static(join(__dirname, '..', 'assets', 'area-covers')));
 
 // Serve compiled React build in production
 const publicDir = join(__dirname, '..', 'public');

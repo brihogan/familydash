@@ -4,50 +4,13 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBookOpen, faPrint, faTriangleExclamation, faTrashCan, faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 import { OptionalPickerForTaskSet } from '../components/badges/OptionalPickerModal.jsx';
-import { BADGE_LEVELS } from '../constants/badgeLevels.js';
+import {
+  PAPER, TONE, GUIDE, GUIDE_DEFAULT_NAME, STYLE, DEFAULT_PREFS, AWARDS, loadPrefs, savePrefs,
+  orderItems, withGroupOrder, field, primary, label, Select, PrintItemList,
+} from '../components/print/printShared.jsx';
 
-// 'letter-2up' is two half-Letter pages side by side on a landscape Letter sheet, to cut down the middle.
-const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
-const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
-const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid' };
-const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus' };
 const EACH_AREA = '__each__';   // "which badges": every Area, as separate booklets
-const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };
-const DEFAULT_PREFS = { lines: 2, includeTeaching: false, tone: 'plain', guide: 'none', guideName: '', style: 'plain', layout: 'booklet', stepPages: false };
-// In a booklet the choice is one badge, or every award together.
-const AWARDS = '__awards__';
-
-// How a person likes their pages is a convenience kept on this device; the
-// page works the same if it cannot be read or written.
-const loadPrefs = (userId) => {
-  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(`fd.print.prefs.${userId}`) || '{}') }; }
-  catch { return { ...DEFAULT_PREFS }; }
-};
-const savePrefs = (userId, prefs) => {
-  try { localStorage.setItem(`fd.print.prefs.${userId}`, JSON.stringify(prefs)); } catch { /* private window */ }
-};
-
 const card = 'p-4 sm:p-5 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800';
-const field = 'text-sm px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:ring-2 focus:ring-brand-400 outline-none';
-const primary = 'px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed';
-const label = 'block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1';
-const shortLevel = (k) => (BADGE_LEVELS[k]?.label || k || '').split(' · ')[0];
-
-function Select({ value, onChange, options, className = '' }) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={`${field} ${className}`}>
-      {Object.entries(options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-    </select>
-  );
-}
-
-function BadgeThumb({ file, isAward }) {
-  const [bad, setBad] = useState(false);
-  if (!file || bad) {
-    return <span className="w-9 h-9 shrink-0 rounded-full bg-amber-50 dark:bg-gray-700 flex items-center justify-center text-base">{isAward ? '🏆' : '🏅'}</span>;
-  }
-  return <img src={`/api/uploads/badges/${file}`} alt="" onError={() => setBad(true)} className="w-9 h-9 shrink-0 rounded-full object-cover" />;
-}
 
 export default function PrintPage() {
   const navigate = useNavigate();
@@ -138,10 +101,12 @@ export default function PrintPage() {
   // stacked, or punched for a binder — take any mix of badges and awards.
   const asBooklet = paper === 'letter-2up' && prefs.layout !== 'sheets';
   const awardsBooklet = asBooklet && bookletPick === AWARDS;
+  // The person's badges and awards in the order they print (dragged into it, kept with their settings).
+  const ordered = useMemo(() => orderItems(person?.items || [], prefs.order), [person, prefs.order]);
+  const reorder = (group) => (ids) => setPref({ order: withGroupOrder(ordered, group, ids) });
   const options = useMemo(() => {
-    const items = person?.items || [];
-    const taskSetIds = !asBooklet ? [...chosen]
-      : bookletPick === AWARDS ? items.filter((i) => i.isAward).map((i) => i.taskSetId)
+    const taskSetIds = !asBooklet ? ordered.filter((i) => chosen.has(i.taskSetId)).map((i) => i.taskSetId)
+      : bookletPick === AWARDS ? ordered.filter((i) => i.isAward).map((i) => i.taskSetId)
       : bookletPick != null ? [bookletPick] : [];
     // Awards have nothing to teach. In a booklet the fold is the binding, so
     // two-sided and the punch margin no longer apply.
@@ -155,7 +120,7 @@ export default function PrintPage() {
       tone: prefs.tone, guide: prefs.guide, style: prefs.style,
       guideName: prefs.guideName || GUIDE_DEFAULT_NAME[prefs.guide] || '',
     };
-  }, [paper, duplex, punch, asBooklet, awardsBooklet, bookletPick, person, chosen, prefs, overview]);
+  }, [paper, duplex, punch, asBooklet, awardsBooklet, bookletPick, ordered, chosen, prefs, overview]);
   const count = options.taskSetIds.length;
 
   // What the learning pages would need written — asked before anyone commits.
@@ -331,7 +296,7 @@ export default function PrintPage() {
                 : 'Any badges and awards, as sheets to cut and stack or punch for a binder.'}
             </p>
 
-            {[['Badges', person.items.filter((i) => !i.isAward)], ['Awards', person.items.filter((i) => i.isAward)]]
+            {[['Badges', ordered.filter((i) => !i.isAward)], ['Awards', ordered.filter((i) => i.isAward)]]
               .filter(([, list]) => list.length).map(([heading, list]) => (
               <div key={heading} className="mb-4">
                 <div className="flex items-center gap-3 mb-1">
@@ -345,46 +310,35 @@ export default function PrintPage() {
                         onClick={() => setChosen((c) => new Set([...c].filter((id) => !list.some((i) => i.taskSetId === id))))}>None</button>
                     </span>
                   )}
+                  {list.length > 1 && <span className="ml-auto text-[11px] text-gray-400">Drag to set the print order</span>}
                 </div>
                 {asBooklet && heading === 'Awards' ? (
-                  <label className="flex items-start gap-3 py-2 cursor-pointer">
-                    <input type="radio" name="booklet-pick" checked={bookletPick === AWARDS} onChange={() => setBookletPick(AWARDS)} className="accent-brand-500 w-4 h-4 mt-1" />
-                    <span className="flex-1 min-w-0">
+                  <>
+                    <label className="flex items-start gap-3 py-2 cursor-pointer">
+                      <input type="radio" name="booklet-pick" checked={bookletPick === AWARDS} onChange={() => setBookletPick(AWARDS)} className="accent-brand-500 w-4 h-4 mt-1" />
                       <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">All {list.length} award{list.length === 1 ? '' : 's'}, in one booklet</span>
-                      <span className="block text-xs text-gray-400 dark:text-gray-500">{list.map((i) => i.name).join(' · ')}</span>
-                    </span>
-                  </label>
+                    </label>
+                    <div className="pl-7"><PrintItemList items={list} onReorder={reorder(list)} /></div>
+                  </>
                 ) : (
-                  <ul className="divide-y divide-gray-100 dark:divide-gray-700">
-                    {list.map((i) => (
-                      <li key={i.taskSetId} className="flex items-center gap-2">
-                        <label className="flex-1 min-w-0 flex items-center gap-3 py-2 cursor-pointer">
-                          {asBooklet
-                            ? <input type="radio" name="booklet-pick" checked={bookletPick === i.taskSetId} onChange={() => setBookletPick(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
-                            : <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />}
-                          <BadgeThumb file={i.imageFile} isAward={i.isAward} />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-sm font-medium text-gray-900 dark:text-gray-100 truncate">{i.name}</span>
-                            <span className="block text-xs text-gray-400 dark:text-gray-500">
-                              {i.isAward ? 'Award' : 'Badge'} · {shortLevel(i.level)}
-                              {i.done ? ' · finished' : i.stepCount ? ` · ${i.completedCount} of ${i.stepCount} done` : ''}
-                            </span>
-                          </span>
-                        </label>
-                        {i.unpicked > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setPicking(i)}
-                            title={`Choose ${person.name}’s optionals for ${i.name}`}
-                            className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
-                          >
-                            {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
-                            <span className="ml-1" aria-hidden="true">›</span>
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <PrintItemList
+                    items={list}
+                    onReorder={reorder(list)}
+                    control={(i) => (asBooklet
+                      ? <input type="radio" name="booklet-pick" checked={bookletPick === i.taskSetId} onChange={() => setBookletPick(i.taskSetId)} className="accent-brand-500 w-4 h-4" />
+                      : <input type="checkbox" checked={chosen.has(i.taskSetId)} onChange={() => toggle(i.taskSetId)} className="accent-brand-500 w-4 h-4" />)}
+                    extra={(i) => (i.unpicked > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setPicking(i)}
+                        title={`Choose ${person.name}’s optionals for ${i.name}`}
+                        className="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/70 transition-colors"
+                      >
+                        {i.unpicked} optional{i.unpicked === 1 ? '' : 's'} to choose
+                        <span className="ml-1" aria-hidden="true">›</span>
+                      </button>
+                    ) : null)}
+                  />
                 )}
               </div>
             ))}

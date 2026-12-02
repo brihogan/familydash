@@ -2,6 +2,17 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Print window from a badge, print order, pills in the app, covers
+
+A badge page's print button opens a print window (who, booklet or loose sheets,
+lines, learning pages on); a report being written shrinks to a bottom-right chip
+that opens the print preview when ready (context/PrintJobsContext.jsx). Badges
+and awards have drag handles for print order, which reports now follow. Learn /
+Action / Visit / Share / Earn pills in the optional picker, on step rows and in
+the step view (services/stepKinds.js). Awards booklet gets a cover with the
+avatar large and a blank back; catalogue booklets a blank back, and each Area's
+booklet opens on its picture (server/assets/area-covers).
+
 ### 2026-12-02 — A step that asks you to try something is Action
 
 reclassActionSteps.mjs also moves a step with a sentence anywhere starting

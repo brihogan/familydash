@@ -81,10 +81,10 @@ const reportFor = (req) => {
 router.get('/overview', (req, res, next) => {
   try {
     const members = db.prepare(
-      `SELECT id, name, role, badge_level FROM users WHERE family_id = ? AND is_active = 1 ORDER BY role DESC, name ASC`
+      `SELECT id, name, role, badge_level, avatar_emoji, avatar_color FROM users WHERE family_id = ? AND is_active = 1 ORDER BY role DESC, name ASC`
     ).all(req.user.familyId)
       .filter((m) => req.user.role === 'parent' || m.id === req.user.userId)
-      .map((m) => ({ id: m.id, name: m.name, badgeLevel: m.badge_level, items: listPrintable(db, m.id) }))
+      .map((m) => ({ id: m.id, name: m.name, badgeLevel: m.badge_level, avatarEmoji: m.avatar_emoji, avatarColor: m.avatar_color, items: listPrintable(db, m.id) }))
       .filter((m) => m.items.length > 0 || m.badgeLevel);
     const areas = catalogAreas(db);
     const t = teachingAllowed(req);

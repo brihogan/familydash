@@ -9,6 +9,7 @@ import { localDateISO } from '../utils/dateHelpers.js';
 import { syncLinkedAwardSteps as syncLinkedAwardStepsShared } from '../services/awardSync.js';
 import { resolveEarnBadgeRef } from '../services/badgeRefLink.js';
 import { recapStepThread } from '../services/aiRecap.js';
+import { stepModeFinder } from '../services/stepKinds.js';
 
 const router = Router();
 
@@ -738,6 +739,14 @@ router.get('/:userId/task-assignments/:taskSetId', authenticate, (req, res, next
     // badge/award/set it is (the kid's profile pic on the medallion).
     const owner = db.prepare('SELECT id, name, avatar_color, avatar_emoji FROM users WHERE id = ?').get(userId);
 
+    // Each badge step's kind (know, make, go…) for its Learn / Action / Visit / Share pill.
+    if (taskSet.badge_id) {
+      const modeOf = stepModeFinder(db);
+      for (const step of steps) {
+        const hasShort = !!(step.description && String(step.description).trim());
+        step.kind = modeOf(taskSet.badge_id, hasShort ? step.description : step.name, hasShort ? step.name : null) || step.ai_mode || null;
+      }
+    }
     res.json({ taskSet: parseRow(taskSet), steps, assignedAt: assignment.assigned_at, assignedBy: assignment.assigned_by, completions, notes, optionalCoAssignees, stepOrder, completionStatus: assignment.completion_status, archivedAt: assignment.archived_at, isPinned: !!assignment.is_pinned, owner: owner || null });
   } catch (err) { next(err); }
 });

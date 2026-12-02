@@ -183,7 +183,9 @@ export function renderHandbook(opts = {}, data = {}) {
   }
 
   // A badge someone is part-way through still prints after it has been retired.
-  let badges = PACKS ? lib.badges.filter((b) => PACKS.has(b.id)) : lib.badges.filter((b) => b.is_active);
+  // A person's pack prints in its own order (the order its packs were built in).
+  const byId = new Map(lib.badges.map((b) => [b.id, b]));
+  let badges = PACKS ? [...PACKS.keys()].map((id) => byId.get(id)).filter(Boolean) : lib.badges.filter((b) => b.is_active);
   if (!PACKS && !AWARDS) badges = badges.filter((b) => !b.is_award);
   if (BADGES.length) {
     const want = new Set(BADGES);
@@ -196,8 +198,8 @@ export function renderHandbook(opts = {}, data = {}) {
       || catOf(b).toLowerCase() === `discover the ${want}`);
     if (!badges.length) throw new Error(`no badges in area "${AREA}"`);
   }
-  badges.sort((a, b) => (PACKS ? (a.is_award ? 1 : 0) - (b.is_award ? 1 : 0) : 0)
-    || a.name.localeCompare(b.name, 'en', { numeric: true }));
+  // The catalogue and the command line go by name; a person's pack keeps its own order.
+  if (!PACKS) badges.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
   if (LIMIT) badges = badges.slice(0, LIMIT);
 
   // ── density table ───────────────────────────────────────────────────────────
@@ -294,6 +296,12 @@ export function renderHandbook(opts = {}, data = {}) {
   }
 
   function titlePage(count) {
+    // An Area's booklet opens on its picture (the picture carries the Area's name).
+    const cover = AREA && data.areaCover ? data.areaCover(AREA) : null;
+    if (cover) {
+      page(`<div class="area-cover"><img src="${esc(cover)}" alt="${esc(AREA)}"></div>`, { folio: false, cls: 'title-page area-cover-page' });
+      return;
+    }
     page(
       `<div class="title">` +
         `<p class="kicker">FamilyDash</p>` +
@@ -881,6 +889,17 @@ export function renderHandbook(opts = {}, data = {}) {
       + `</article>`;
   }
 
+  function awardsCover(n) {
+    const hue = hueOf('Awards');
+    const initials = String(FOR || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    return `<article class="bk-front award aw-front" style="--ink:${hue.ink};--wash:${hue.wash}">`
+      + `<p class="eyebrow">Awards</p>`
+      + `<div class="avatar-big" style="background:${AVATAR_BG}">${AVATAR ? esc(AVATAR) : `<span class="ini">${esc(initials)}</span>`}</div>`
+      + `<h1 class="name">${FOR ? `${esc(FOR)}’s Awards` : 'Awards'}</h1>`
+      + `<p class="lvl">${n} award${n === 1 ? '' : 's'}</p>`
+      + `</article>`;
+  }
+
   function buildWorksheet() {
     const defaultLvl = LEVELS.find((l) => l.key === LEVEL) || LEVELS[1];
     const blocks = badges.map((b) => {
@@ -948,6 +967,13 @@ export function renderHandbook(opts = {}, data = {}) {
       `</article>` +
       teachPages(b, lvl, must, pool, hue, src, cat);
     });
+
+    // Folded, the awards make one booklet of their own: it opens with a cover
+    // like a badge's, the person's avatar large where the badge would be.
+    if (FOLD_PACK) {
+      const first = badges.findIndex((b) => b.is_award);
+      if (first >= 0) blocks.splice(first, 0, awardsCover(badges.filter((b) => b.is_award).length));
+    }
 
     // Worksheets flow: a badge block keeps itself whole and starts a fresh page,
     // so the real page count comes out of the PDF rather than a slot count.
@@ -1166,6 +1192,8 @@ export function renderHandbook(opts = {}, data = {}) {
 
   /* front matter */
   .title-page, .contents-page { background: #fff; }
+  .area-cover { height: 100%; display: flex; align-items: center; justify-content: center; }
+  .area-cover img { max-width: 100%; max-height: 100%; object-fit: contain; }
   .title { height: 100%; display: flex; flex-direction: column; justify-content: center; }
   .kicker {
     margin: 0 0 3mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.4pt;
@@ -1351,6 +1379,12 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-front .lvl { margin: 0 0 1.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9pt; font-weight: 700;
     letter-spacing: .12em; text-transform: uppercase; color: #57534e; }
   .bk-front .lvl { margin-bottom: 6mm; }
+  .aw-front .avatar-big {
+    width: 62mm; height: 62mm; margin: 0 0 8mm; box-sizing: border-box; border-radius: 50%;
+    border: 4.2mm solid #e7e5e4; display: grid; place-items: center; color: #fff;
+    font: 600 108pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", ui-sans-serif, system-ui, sans-serif;
+  }
+  .aw-front .avatar-big .ini { font-size: 54pt; }
   .bk-front .who {
     display: inline-flex; align-items: center; gap: 2.6mm; margin: 0; padding: 1.4mm 5mm 1.4mm 1.4mm;
     border: 0.3mm solid #e7e5e4; border-radius: 20mm; background: #fff;
@@ -1555,10 +1589,12 @@ export function renderHandbook(opts = {}, data = {}) {
   // the spine. The outermost sheet comes first: back cover beside the cover,
   // and on its other side page 2 beside the next-to-last page. The middle of
   // the book is the last sheet.
+  // The last page is the back cover and stays blank; any spare pages go before it.
   function imposeBooklet(list) {
     const all = [...list];
     const blank = `<section class="page blank"></section>`;
-    while (all.length % 4 !== 0) all.push(blank);
+    while ((all.length + 1) % 4 !== 0) all.push(blank);
+    all.push(blank);
     const n = all.length, out = [];
     for (let k = 0; k < n / 4; k++) {
       out.push(`<div class="sheet2">${all[n - 1 - 2 * k]}${all[2 * k]}</div>`);       // outside
@@ -1577,7 +1613,8 @@ export function renderHandbook(opts = {}, data = {}) {
 
   return {
     html,
-    pages: MODE === 'catalog' ? pages.length : null,
+    // folded, the pages as printed: whole sheets, the blank back cover included
+    pages: MODE === 'catalog' ? (FOLD ? Math.ceil((pages.length + 1) / 4) * 4 : pages.length) : null,
     twoUp: TWO_UP,
     badgeCount: badges.length,
     unresolved: [...new Set(unresolved)],
