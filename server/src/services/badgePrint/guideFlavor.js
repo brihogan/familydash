@@ -9,9 +9,9 @@
  * (page, guide, flavor), so the same flavor again costs nothing. Everything
  * else on the page stays as written.
  *
- * "Easy words" is a flavor of its own, for a preschooler reading alone: every
- * word three letters at most, with emojis standing in for the rest. It mixes
- * with any wish the family wrote, and is cached apart from it.
+ * "Emojis only" (the `easy` option) is a flavor of its own, for a preschooler
+ * reading alone: each bubble is one to three emojis and no words. It mixes with
+ * any wish the family wrote, and is cached apart from it.
  *
  * Spends the family's Anthropic key, a fraction of a cent a page.
  */
@@ -21,20 +21,22 @@ import { textHash, voiceFor, getCached } from './teaching.js';
 import { tierForLevel } from '../../constants/aiTiers.js';
 
 const MODEL = process.env.GUIDE_FLAVOR_MODEL || 'claude-haiku-4-5-20251001';
-// Saying something real in three-letter words is hard; a stronger model does it far better, and the remarks are short.
-const EASY_MODEL = process.env.GUIDE_EASY_MODEL || 'claude-sonnet-5-5';
 const POSES = ['wave', 'point', 'shrug', 'hold', 'peek'];
 const GUIDE_KIND = { kitten: 'a friendly kitten', doodle: 'a notebook-doodle kid', bunny: 'a bunny', turtle: 'a goofy, cute turtle' };
 
 export const cleanFlavor = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200);
 const flavorHash = (guide, flavor, easy) =>
-  createHash('sha1').update(`${guide}\n${(flavor || '').toLowerCase()}${easy ? '\n[easy words]' : ''}`).digest('hex').slice(0, 20);
+  createHash('sha1').update(`${guide}\n${(flavor || '').toLowerCase()}${easy ? '\n[emoji only]' : ''}`).digest('hex').slice(0, 20);
 
-/** Words longer than three letters, ignoring emojis, punctuation and the reader's {{name}}. */
-export function hardWords(text) {
-  return String(text || '').replace(/\{\{name\}\}/g, ' ')
-    .split(/[^\p{L}']+/u).map((w) => w.replace(/^'+|'+$/g, ''))
-    .filter((w) => w.replace(/'/g, '').length > 3);
+const SEG = new Intl.Segmenter('en', { granularity: 'grapheme' });
+const isEmoji = (g) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(g);
+
+/** The emojis in a bubble, and whether it is only one to three emojis (no words). */
+export function emojiBubble(text) {
+  const parts = [...SEG.segment(String(text || ''))].map((x) => x.segment);
+  const emojis = parts.filter(isEmoji);
+  const rest = parts.filter((g) => !isEmoji(g)).join('');
+  return { emojis, ok: emojis.length >= 1 && emojis.length <= 3 && !/[\p{L}\p{N}]/u.test(rest) };
 }
 
 /** The flavored remarks for one page, if they have been written. */
@@ -64,18 +66,6 @@ const TOOL = {
   },
 };
 
-// The easy-words model cannot be made to call a tool, so it is asked to, with the schema held strict.
-const EASY_TOOL = {
-  ...TOOL, strict: true,
-  input_schema: {
-    type: 'object', additionalProperties: false, required: ['items'],
-    properties: { items: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['text', 'pose'],
-      properties: { text: { type: 'string' }, pose: { type: 'string', enum: POSES } },
-    } } },
-  },
-};
-
 const SYSTEM = `You rewrite the short remarks a cartoon guide character makes on a printed learning page for a child.
 The family has said what they want the guide to be like. Rewrite each remark in that character.
 
@@ -86,12 +76,10 @@ Rules:
 - A catchphrase or habit they ask for should appear now and then, not in every remark.
 - Pick the pose that suits each remark: wave, point, shrug, hold (holding a book or card), peek.`;
 
-const EASY = `EASY WORDS — the reader is a preschooler just learning to read, reading the bubbles alone:
-- EVERY word must be three letters or fewer: "I", "a", "is", "it", "can", "run", "big", "hot", "fun", "yes", "not", "you", "the", "and", "go", "up", "hug", "pal", "mud", "sun", "dig", "wet", "see". Words like "look", "have", "this", "with", "friend" are NOT allowed.
-- Put an emoji where a longer word would go: "I 💚 a 🐢!", "Get a 🧽 and 🧼.", "Is the 🔥 hot? Yes!", "Go 🏃 to mom 👩."
-- 3 to 8 words a remark, plus emojis. Short, happy, simple. The gist of the original is enough; drop details that cannot be said this way.
-- Do not use {{guide}}. You may use {{name}} (the reader knows their own name).
-Reply only by calling the remarks tool.`;
+const EASY = `EMOJIS ONLY: the reader is a preschooler who cannot read yet, "reading" the bubbles alone.
+- Each remark becomes ONE TO THREE emojis and nothing else: no words, no letters, no numbers, no punctuation, no {{name}} or {{guide}}.
+- Pick emojis that carry the gist of the original remark, simply: "Be careful near the hot stove" → "🔥✋😮", "Great job!" → "🎉👏", "Ask a grown-up first" → "🙋👩✅".
+- Happy and clear. Nothing scary.`;
 
 let client = null;
 const api = () => (process.env.ANTHROPIC_API_KEY ? (client ||= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })) : null);
@@ -102,21 +90,15 @@ export async function writeFlavor({ asides, guide, flavor, easy, level, step }) 
   const tier = tierForLevel(level);
   const listing = asides.map((x, i) => `${i + 1}. [${x.pose}] ${x.text}`).join('\n');
   const messages = [{ role: 'user', content: `The guide is ${GUIDE_KIND[guide] || 'a friendly character'}.\n`
-    + (easy ? 'Reader: a preschooler (ages 3-5) just learning to read.\n' : `Reader: ${tier.label} (${tier.ages}).\n`)
+    + (easy ? 'Reader: a preschooler (ages 3-5) who cannot read yet.\n' : `Reader: ${tier.label} (${tier.ages}).\n`)
     + `The page is about this badge step: ${step}\n`
     + (flavor ? `What the family wants the guide to be like: """${flavor}"""\n` : 'Keep the guide as it is; only the wording changes.\n')
     + `\nThe remarks:\n${listing}` }];
-  // Easy words are checked, and sent back with the long words named, a couple of times.
+  // Emoji bubbles are checked, and sent back once or twice if words crept in.
   for (let attempt = 0; ; attempt++) {
-    const res = await a.messages.create(easy
-      ? { model: EASY_MODEL, max_tokens: 4000, system: `${SYSTEM}\n\n${EASY}`, output_config: { effort: 'low' },
-        tools: [EASY_TOOL], messages }
-      : { model: MODEL, max_tokens: 1500, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'remarks' }, messages });
+    const res = await a.messages.create({ model: MODEL, max_tokens: 1500, system: easy ? `${SYSTEM}\n\n${EASY}` : SYSTEM,
+      tools: [TOOL], tool_choice: { type: 'tool', name: 'remarks' }, messages });
     const use = res.content.find((c) => c.type === 'tool_use');
-    if (easy && !use && attempt < 3) {
-      messages.push({ role: 'assistant', content: res.content }, { role: 'user', content: 'Please give the remarks by calling the remarks tool.' });
-      continue;
-    }
     const items = use?.input?.items || [];
     if (items.length !== asides.length) throw new Error('the rewrite did not keep every remark');
     const out = asides.map((x, i) => ({
@@ -126,19 +108,17 @@ export async function writeFlavor({ asides, guide, flavor, easy, level, step }) 
       ...(easy ? { easy: true } : {}),
     }));
     if (!easy) return out;
-    const long = [...new Set(out.flatMap((x) => hardWords(x.text)))];
-    if (!long.length) return out;
-    if (attempt >= 3) {
-      // Last resort: leave out the few long words still there (a "boop" or a "yum").
-      const tidy = (t) => t.replace(/[\p{L}']+/gu, (w) => (hardWords(w).length ? '' : w))
-        .replace(/\s+([!?.,])/g, '$1').replace(/\s+/g, ' ').trim();
-      const fixed = out.map((x) => ({ ...x, text: tidy(x.text) }));
-      if (fixed.some((x) => !/[\p{L}\p{Extended_Pictographic}]/u.test(x.text))) throw new Error(`still has long words: ${long.join(', ')}`);
+    const bad = out.map((x, i) => (emojiBubble(x.text).ok ? null : `${i + 1}: "${x.text}"`)).filter(Boolean);
+    if (!bad.length) return out.map((x) => ({ ...x, text: emojiBubble(x.text).emojis.join(' ') }));
+    if (attempt >= 2) {
+      // Last resort: keep the first three emojis of each, if every bubble has one.
+      const fixed = out.map((x) => ({ ...x, text: emojiBubble(x.text).emojis.slice(0, 3).join(' ') }));
+      if (fixed.some((x) => !x.text)) throw new Error('a bubble had no emoji');
       return fixed;
     }
     messages.push({ role: 'assistant', content: res.content },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, is_error: true,
-        content: `These words are longer than three letters: ${long.join(', ')}. Swap each for a word of three letters or fewer, or an emoji, and give every remark again.` }] });
+        content: `These are not one to three emojis with no words: ${bad.join('; ')}. Give every remark again, each only one to three emojis.` }] });
   }
 }
 
@@ -170,7 +150,7 @@ export async function ensureFlavor({ db, rows, tone, guide, flavor, easy = false
       try {
         const asides = await write({ asides: entry.asides, guide, flavor, easy, level: r.level, step: r.short_text || r.text });
         save.run(r.badgeId, textHash(r.text), voice, flavorHash(guide, flavor, easy), guide,
-          easy ? `${flavor ? `${flavor} ` : ''}[easy words]` : flavor, JSON.stringify(asides));
+          easy ? `${flavor ? `${flavor} ` : ''}[emoji only]` : flavor, JSON.stringify(asides));
         out.written++;
       } catch {
         out.failed++;                       // that page keeps its usual remarks

@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Preschool guide talks in emojis only
+
+The easy-words option became "Emojis only, for a preschooler": each bubble is
+one to three emojis, no words (checked with emojiBubble, sent back up to twice,
+then trimmed to the first three). Back on the cheaper guide-flavor model with a
+forced tool; new cache marker [emoji only]. Printed 24pt, each emoji its own span.
+
 ### 2026-12-02 — Levels and awards sheet
 
 Print page: "Levels and awards", one Letter sheet both sides (kind 'levels').

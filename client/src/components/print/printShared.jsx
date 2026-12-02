@@ -25,8 +25,8 @@ export function GuideFlavorField({ prefs, setPref, person }) {
       <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200 cursor-pointer">
         <input type="checkbox" checked={guideEasy(prefs, person)} onChange={(e) => setPref({ guideEasy: e.target.checked })} className="accent-brand-500 w-4 h-4 mt-0.5" />
         <span>
-          Easy words for a new reader
-          <span className="block text-xs text-gray-400">The guide talks in tiny words (three letters at most) and emojis, so a preschooler can read it.</span>
+          Emojis only, for a preschooler
+          <span className="block text-xs text-gray-400">The guide “talks” in one to three emojis a bubble and no words, so a child who can’t read yet can follow along.</span>
         </span>
       </label>
       <div>
@@ -41,7 +41,7 @@ export function GuideFlavorField({ prefs, setPref, person }) {
   );
 }
 
-/** Easy words: on for a preschooler unless the family has said otherwise. */
+/** Emojis-only guide: on for a preschooler unless the family has said otherwise. */
 export const guideEasy = (prefs, person) => prefs.guideEasy ?? person?.badgeLevel === 'preschool';
 
 export const STYLE = { plain: 'Plain', comic: 'Playful', textbook: 'Fun textbook', scientific: 'Scientific' };

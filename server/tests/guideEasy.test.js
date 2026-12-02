@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { hardWords } from '../src/services/badgePrint/guideFlavor.js';
+import { emojiBubble } from '../src/services/badgePrint/guideFlavor.js';
 
-describe('easy words', () => {
-  it('finds words longer than three letters, ignoring emojis and the reader name', () => {
-    expect(hardWords('Hi {{name}}! I 💚 a 🐢. Go dig in the mud!')).toEqual([]);
-    expect(hardWords("Don't wreck pals' stuff 🙏")).toEqual(["Don't", 'wreck', 'pals', 'stuff']);
-    expect(hardWords("It's fun!")).toEqual([]);
+describe('emoji-only bubbles', () => {
+  it('accepts one to three emojis and nothing else', () => {
+    expect(emojiBubble('🔥 ✋ 😮').ok).toBe(true);
+    expect(emojiBubble('👩‍👧').emojis).toHaveLength(1);           // one family, not three
+    expect(emojiBubble('🎉').ok).toBe(true);
+    expect(emojiBubble('🎉👏🐢🌞').ok).toBe(false);                // four
+    expect(emojiBubble('Hi 🐢').ok).toBe(false);                   // a word
+    expect(emojiBubble('').ok).toBe(false);
+    expect(emojiBubble('Go 🏃 to 🏠!').emojis).toEqual(['🏃', '🏠']);
   });
 });
 
