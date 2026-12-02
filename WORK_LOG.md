@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Cover sheet first or last
+
+Brian's printer sends sheets out last-first, so the card got the middle pages.
+A booklet's report page now has "Cover sheet prints: First | Last" (remembered
+in the browser), which reverses the order of whole sheets, front and back kept
+together.
+
 ### 2026-12-02 — Cover avatar, and reports named for what is in them
 
 A booklet's front cover drops the description (back on the contents page) and

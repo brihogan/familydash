@@ -5,6 +5,26 @@ import { faArrowLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../api/print.api.js';
 import { paginateSheets } from '../utils/paginateSheets.js';
 
+// Some printers (or print settings) send a job's sheets out last-first. A
+// booklet's cover sheet has to come out first, on the card put on top of the
+// paper, so its sheets can be sent in either order; the choice is remembered
+// in this browser.
+const COVER_LAST_KEY = 'fd.print.coverLast';
+
+// Put a booklet's sheets of paper in print order: each pair of sides is one
+// sheet, front then back, and the pairs are reversed when the cover goes last.
+function orderSheets(doc, coverLast) {
+  const sides = [...(doc?.querySelectorAll('.psheet, .sheet2') || [])];
+  if (sides.length < 2) return;
+  sides.forEach((el, i) => { if (el.dataset.idx === undefined) el.dataset.idx = String(i); });
+  sides.sort((a, b) => a.dataset.idx - b.dataset.idx);
+  const pairs = [];
+  for (let i = 0; i < sides.length; i += 2) pairs.push(sides.slice(i, i + 2));
+  if (coverLast) pairs.reverse();
+  const parent = sides[0].parentNode;
+  for (const pair of pairs) for (const el of pair) parent.appendChild(el);
+}
+
 const PAPER_NAMES = { a5: 'A5', 'half-letter': 'Half Letter (5.5 × 8.5 in)', letter: 'Letter', a4: 'A4', 'letter-2up': 'Letter' };
 
 /**
@@ -25,6 +45,8 @@ export default function PrintReportPage() {
   const [paged, setPaged] = useState(false);       // the sheets were laid out into numbered pages
   const [sheets, setSheets] = useState(0);         // sheets of paper in a fold-and-staple booklet
   const [booklets, setBooklets] = useState([]);    // a person's badges, each folded: [{ name, sheets }]
+  const [coverLast, setCoverLast] = useState(() => localStorage.getItem(COVER_LAST_KEY) === '1');
+  const [laidOut, setLaidOut] = useState(false);   // the frame's pages are in place
 
   useEffect(() => {
     let live = true;
@@ -77,16 +99,27 @@ export default function PrintReportPage() {
     if (fdoc && report?.title) fdoc.title = report.title;
     if (duplex) {                                    // the catalogue is already in pages
       if (booklet) setSheets((frame.current?.contentDocument?.querySelectorAll('.sheet2').length || 0) / 2);
+      setLaidOut(true);
       return;
     }
     try {
       const res = paginateSheets(frame.current?.contentDocument, { duplex: sheetsBothSides, punch: !!report?.options?.punch });
       setPaged(!!res);
       if (res?.layout === 'booklet') { setBooklets(res.booklets); setSheets(res.sides / 2); }
+      setLaidOut(true);
     } catch {
       setError(`Could not lay this report out into pages. It will print without page numbers${sheetsBothSides ? ', single-sided' : ''}.`);
     }
   };
+
+  const anyBooklet = booklet || packBooklet;
+  useEffect(() => {
+    if (anyBooklet && laidOut) orderSheets(frame.current?.contentDocument, coverLast);
+  }, [anyBooklet, laidOut, coverLast]);
+  const chooseCoverLast = (v) => { setCoverLast(v); localStorage.setItem(COVER_LAST_KEY, v ? '1' : '0'); };
+  const orderNote = coverLast
+    ? 'The middle sheet goes to the printer first and the cover sheet last, for a printer that turns the order round, so card on top of the paper still becomes the cover.'
+    : 'The cover sheet goes to the printer first, so card on top of the paper becomes the cover.';
 
   return (
     <div className="flex flex-col h-[calc(100dvh-4rem)] max-w-5xl mx-auto px-4 py-4">
@@ -119,14 +152,29 @@ export default function PrintReportPage() {
           {sheetsBothSides && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile. Each half-sheet has one page on the front and the next on the back, and every badge starts on a new half-sheet.</>}
           {!duplex && report?.options?.punch && <> The wider margin is the binding edge: punch that side{sheetsBothSides ? ' (the left of each front)' : ' (the left)'}.</>}
           {twoUp && duplex && !booklet && <> It prints <b>landscape</b>, two pages to a sheet. Print <b>two-sided, flip on short edge</b>, cut the stack down the middle, then put the left pile on top of the right pile.</>}
-          {booklet && !several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The cover sheet prints first and the middle of the book last: keep the sheets in that order with the cover on the outside, fold the stack in half, and staple along the fold.</>}
+          {booklet && !several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. {orderNote} Stack the sheets with the cover on the outside, fold the stack in half, and staple along the fold.</>}
           {several && <> It prints <b>landscape</b>, two pages to a sheet{sheets ? <>, on <b>{sheets} sheets</b> of paper</> : null}. Print <b>two-sided, flip on short edge</b>. The booklets come out one after another, each starting with its cover sheet: count off the sheets for each one from the list below, keep them in order with the cover on the outside, fold in half, and staple along the fold.</>}
           {packBooklet && booklets.length > 0 && <> It prints <b>landscape</b>, two pages to a sheet, on <b>{sheets} sheet{sheets === 1 ? '' : 's'}</b> of paper. Print <b>two-sided, flip on short edge</b>. {booklets.length === 1
-            ? 'The cover sheet prints first and the middle of the booklet last: keep the sheets in that order with the cover on the outside, fold the stack in half, and staple along the fold.'
+            ? `${orderNote} Stack the sheets with the cover on the outside, fold the stack in half, and staple along the fold.`
             : 'Each badge is its own booklet, one after another, each starting with its cover sheet: count off its sheets from the list below, keep them in order with the cover on the outside, fold in half, and staple along the fold.'}</>}
           {packBooklet && booklets.some((b) => b.sheets > TOO_THICK) && <span className="text-amber-700 dark:text-amber-400"> {booklets.filter((b) => b.sheets > TOO_THICK).map((b) => b.name).join(', ')} {booklets.filter((b) => b.sheets > TOO_THICK).length === 1 ? 'is' : 'are'} too thick to fold and staple. Make the report again without “Fold each badge into a booklet” to cut and stack instead.</span>}
           {booklet && !several && sheets > TOO_THICK && <span className="text-amber-700 dark:text-amber-400"> That is too thick to fold and staple as one booklet. Make one per Area, or make it again without “Fold into a booklet”.</span>}
         </p>
+      )}
+
+      {html && anyBooklet && (
+        <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-gray-600 dark:text-gray-300">
+          <span>Cover sheet prints</span>
+          <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 p-0.5" role="radiogroup" aria-label="Cover sheet prints">
+            {[[false, 'First'], [true, 'Last']].map(([v, name]) => (
+              <button key={name} type="button" role="radio" aria-checked={coverLast === v} onClick={() => chooseCoverLast(v)}
+                className={`px-2.5 py-0.5 rounded-md ${coverLast === v ? 'bg-brand-500 text-white' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <span className="text-gray-400">If the card comes out with the middle pages on it, switch this.</span>
+        </div>
       )}
 
       {packBooklet && booklets.length > 1 && (
