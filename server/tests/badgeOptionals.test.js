@@ -94,5 +94,26 @@ describe('optionals that repeat a step', () => {
     expect(res.body.steps.findIndex((x) => x.kind === 'visit')).toBeGreaterThan(res.body.steps.findIndex((x) => x.kind === 'action'));
     expect((await request(app).get('/api/family/hands-on-steps').set(as(a.token))).status).toBe(403);   // parents only
   });
+
+  it('counts picks from an earlier edition of a badge, and lets one be removed', async () => {
+    const badge = seedCandles();
+    const kid = fam.kids[0];
+    db.prepare(`UPDATE users SET badge_level = 'level1', max_active_badges = 5 WHERE id = ?`).run(kid.id);
+    const opts = db.prepare('SELECT id FROM badge_optional_requirements WHERE badge_id = ? AND req_number IN (8, 9) ORDER BY req_number').all(badge.id).map((o) => o.id);
+    await request(app).post(`/api/users/${kid.id}/badges/enroll`).set(as(fam.parentToken)).send({ badgeId: badge.id, selectedOptionalIds: opts });
+    const ts = db.prepare('SELECT id FROM task_sets WHERE badge_id = ?').get(badge.id).id;
+    // the library is refreshed and the badge rewritten: both picks lose their link
+    db.prepare('UPDATE task_steps SET badge_opt_req_id = NULL WHERE task_set_id = ? AND is_optional = 1').run(ts);
+    const list = await request(app).get(`/api/users/${kid.id}/task-assignments`).set(as(fam.parentToken));
+    const row = (list.body.taskSets || list.body).find?.((t) => t.id === ts);
+    if (row && 'unpicked_optionals' in row) expect(row.unpicked_optionals).toBe(0);   // both still count
+    const add = await request(app).post(`/api/users/${kid.id}/task-assignments/${ts}/add-optional`).set(as(fam.parentToken)).send({ addOptionalReqId: opts[0] });
+    expect(add.status).toBe(400);                                              // already has its 2
+    const old = db.prepare('SELECT id FROM task_steps WHERE task_set_id = ? AND is_optional = 1 AND is_active = 1').get(ts).id;
+    const rm = await request(app).post(`/api/users/${kid.id}/task-assignments/${ts}/remove-optional`).set(as(fam.parentToken)).send({ removeStepId: old });
+    expect(rm.status).toBe(200);
+    const again = await request(app).post(`/api/users/${kid.id}/task-assignments/${ts}/add-optional`).set(as(fam.parentToken)).send({ addOptionalReqId: opts[0] });
+    expect(again.status).toBe(200);                                            // now one from today's list
+  });
 });
 

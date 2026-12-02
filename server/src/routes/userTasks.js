@@ -95,11 +95,14 @@ router.get('/:userId/task-assignments', authenticate, (req, res, next) => {
            kid must pick N optionals at their level. Until they do, those
            slots count against progress so the bar doesn't sit at 100% just
            from the required steps. Uses the same "Set with NULL = 1 auto
-           placeholder" semantics as the detail page so the math matches:
-              picks = COUNT(DISTINCT COALESCE(badge_opt_req_id, -1)) */
+           placeholder" semantics as the detail page so the math matches,
+           except that each unlinked pick counts on its own (picks made from an
+           earlier edition of a badge lose their link when the library is
+           refreshed, but they are still picks):
+              picks = distinct linked optionals + unlinked optional steps */
         CASE WHEN ts.badge_id IS NOT NULL
           THEN MAX(0, COALESCE(CAST(json_extract(b.level_opt_counts, '$.' || ts.badge_level) AS INTEGER), 0)
-                    - (SELECT COUNT(DISTINCT COALESCE(badge_opt_req_id, -1))
+                    - (SELECT (COUNT(DISTINCT badge_opt_req_id) + COUNT(*) - COUNT(badge_opt_req_id))
                        FROM task_steps WHERE task_set_id = ts.id AND is_active = 1 AND is_optional = 1))
           ELSE 0
         END AS unpicked_optionals

@@ -193,7 +193,7 @@ export function buildDashboardPayload(familyId) {
           (SELECT COALESCE(SUM(s.repeat_count), 0) FROM task_steps s WHERE s.task_set_id = ts.id AND s.is_active = 1)
             + CASE WHEN ts.badge_id IS NOT NULL
                 THEN MAX(0, COALESCE(CAST(json_extract(b.level_opt_counts, '$.' || ts.badge_level) AS INTEGER), 0)
-                          - (SELECT COUNT(DISTINCT COALESCE(badge_opt_req_id, -1))
+                          - (SELECT (COUNT(DISTINCT badge_opt_req_id) + COUNT(*) - COUNT(badge_opt_req_id))
                              FROM task_steps WHERE task_set_id = ts.id AND is_active = 1 AND is_optional = 1))
                 ELSE 0
               END AS step_count,

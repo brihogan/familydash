@@ -22,6 +22,17 @@ import { badgesApi } from '../../api/badges.api.js';
  *   error?: string, coAssignees?: Object,
  *   onAdd: (optReqId: number) => void, onRemove: (optReqId: number) => void }} props
  */
+/**
+ * How many optionals a badge's steps have picked: each library optional once,
+ * plus each pick whose optional the library no longer has (chosen from an
+ * earlier edition of the badge — a library refresh drops the link, not the pick).
+ */
+export function countOptionalPicks(steps) {
+  const active = (steps || []).filter((s) => s.is_optional && s.is_active !== 0);
+  return new Set(active.filter((s) => s.badge_opt_req_id).map((s) => s.badge_opt_req_id)).size
+    + active.filter((s) => !s.badge_opt_req_id).length;
+}
+
 export default function OptionalPickerModal({
   open, onClose, name = '', pool, steps, levelOptCount,
   busy = false, error = '', coAssignees = {}, onAdd, onRemove,
@@ -37,8 +48,10 @@ export default function OptionalPickerModal({
   const selectedOptReqIds = new Set(
     steps.filter((s) => s.is_optional && s.is_active !== 0).map((s) => s.badge_opt_req_id)
   );
-  const selectedOptCount   = selectedOptReqIds.size;
+  const selectedOptCount   = countOptionalPicks(steps);
   const optionalsRemaining = Math.max(0, levelOptCount - selectedOptCount);
+  // Picks from an earlier edition of the badge: not in today's list, still theirs.
+  const olderPicks = steps.filter((s) => s.is_optional && s.is_active !== 0 && !s.badge_opt_req_id);
 
   return (
     <Modal
@@ -55,6 +68,32 @@ export default function OptionalPickerModal({
         <>
           {error && (
             <p className="text-sm text-red-600 dark:text-red-400 mb-3">{error}</p>
+          )}
+          {olderPicks.length > 0 && (
+            <div className="mb-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1">Chosen from an earlier edition</p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">
+                This badge has been rewritten since {olderPicks.length === 1 ? 'this was' : 'these were'} picked. {olderPicks.length === 1 ? 'It still counts' : 'They still count'}; untick one to choose from the new list instead.
+              </p>
+              <div className="space-y-2">
+                {olderPicks.map((st) => {
+                  const hasProgress = (st.completed_count || 0) > 0;
+                  const inert = busy || hasProgress;
+                  return (
+                    <div key={st.id} role="button" tabIndex={inert ? -1 : 0} aria-disabled={inert}
+                      onClick={() => { if (!inert) onRemove({ stepId: st.id }); }}
+                      onKeyDown={(e) => { if (!inert && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRemove({ stepId: st.id }); } }}
+                      title={hasProgress ? 'Already started — locked.' : 'Untick to free this pick'}
+                      className={`w-full text-left flex gap-3 p-3 rounded-lg border-2 bg-green-50 dark:bg-green-900/20 border-green-400 dark:border-green-600 ${inert ? 'opacity-80 cursor-default' : 'cursor-pointer hover:bg-green-100 dark:hover:bg-green-900/30'}`}>
+                      <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs bg-green-500 text-white">✓</span>
+                      <span className="flex-1 min-w-0 text-sm leading-snug text-gray-500 dark:text-gray-400">{st.name}</span>
+                      <StepTypePill mode={st.kind} text={st.description || st.name} className="self-start mt-0.5" />
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mt-4 mb-1">Today’s list</p>
+            </div>
           )}
           <div className="space-y-2">
             {pool.map((opt) => {

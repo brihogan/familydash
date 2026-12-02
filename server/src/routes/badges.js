@@ -499,7 +499,7 @@ router.post('/users/:userId/badges/enroll', authenticate, (req, res, next) => {
           (SELECT COALESCE(SUM(repeat_count), 0) FROM task_steps WHERE task_set_id = ts.id AND is_active = 1)
             + CASE WHEN ts.badge_id IS NOT NULL
                 THEN MAX(0, COALESCE(CAST(json_extract(b.level_opt_counts, '$.' || ts.badge_level) AS INTEGER), 0)
-                          - (SELECT COUNT(DISTINCT COALESCE(badge_opt_req_id, -1))
+                          - (SELECT (COUNT(DISTINCT badge_opt_req_id) + COUNT(*) - COUNT(badge_opt_req_id))
                              FROM task_steps WHERE task_set_id = ts.id AND is_active = 1 AND is_optional = 1))
                 ELSE 0
               END AS total_steps,
@@ -823,9 +823,12 @@ router.post('/users/:userId/task-assignments/:taskSetId/add-optional', authentic
 // in the optional-picker modal — clicking an already-selected option deselects
 // it. Refuses if the underlying step already has any completions (the kid
 // would lose progress); they have to swap-out via the existing swap flow.
+// By its library optional, or (a pick from an earlier edition of the badge,
+// whose optional the library no longer has) by the step itself.
 const RemoveOptionalSchema = z.object({
-  removeOptionalReqId: z.number().int().positive(),
-});
+  removeOptionalReqId: z.number().int().positive().optional(),
+  removeStepId: z.number().int().positive().optional(),
+}).refine((b) => b.removeOptionalReqId || b.removeStepId, { message: 'Say which optional to remove.' });
 
 router.post('/users/:userId/task-assignments/:taskSetId/remove-optional', authenticate, (req, res, next) => {
   try {
@@ -845,9 +848,9 @@ router.post('/users/:userId/task-assignments/:taskSetId/remove-optional', authen
     if (!taskSet.badge_id) return res.status(400).json({ error: 'This task set is not a badge.' });
     if (isParent && taskSet.family_id !== req.user.familyId) return res.status(403).json({ error: 'Forbidden.' });
 
-    const step = db.prepare(
-      `SELECT id FROM task_steps WHERE task_set_id = ? AND badge_opt_req_id = ? AND is_active = 1 AND is_optional = 1`
-    ).get(taskSetId, body.removeOptionalReqId);
+    const step = body.removeStepId
+      ? db.prepare(`SELECT id FROM task_steps WHERE task_set_id = ? AND id = ? AND is_active = 1 AND is_optional = 1`).get(taskSetId, body.removeStepId)
+      : db.prepare(`SELECT id FROM task_steps WHERE task_set_id = ? AND badge_opt_req_id = ? AND is_active = 1 AND is_optional = 1`).get(taskSetId, body.removeOptionalReqId);
     if (!step) return res.status(404).json({ error: 'That optional is not currently selected.' });
 
     const completed = db.prepare(

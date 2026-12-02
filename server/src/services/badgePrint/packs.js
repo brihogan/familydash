@@ -36,7 +36,7 @@ export function listPrintable(db, userId) {
            b.is_award, b.award_type, b.image_file, b.category, b.level_opt_counts,
            (SELECT COALESCE(SUM(repeat_count), 0) FROM task_steps WHERE task_set_id = ts.id AND is_active = 1) AS step_count,
            (SELECT COUNT(*) FROM task_step_completions WHERE task_set_id = ts.id AND user_id = ta.user_id)       AS completed_count,
-           (SELECT COUNT(DISTINCT COALESCE(badge_opt_req_id, -1))
+           (SELECT (COUNT(DISTINCT badge_opt_req_id) + COUNT(*) - COUNT(badge_opt_req_id))
               FROM task_steps WHERE task_set_id = ts.id AND is_active = 1 AND is_optional = 1)                    AS picks_made
     FROM task_sets ts
     JOIN task_assignments ta ON ta.task_set_id = ts.id

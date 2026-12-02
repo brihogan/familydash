@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Optional picks from an earlier edition of a badge
+
+A library refresh can rewrite a badge so a kid's optional picks lose their link
+(badge_opt_req_id NULL). Counting treated every unlinked pick as one, so Bowling
+showed "1 of 7" while adding refused ("already have 7"). Each unlinked pick now
+counts on its own everywhere; the picker lists them under "Chosen from an earlier
+edition", and remove-optional takes removeStepId to un-pick one.
+
 ### 2026-12-02 — A goofy turtle guide
 
 New guide: a goofy, cute turtle ("Pebble"): sleepy half-lidded eyes, wide grin,

@@ -33,10 +33,12 @@ export const badgesApi = {
       addOptionalReqId,
     }).then((r) => r.data),
 
-  removeOptional:    (userId, taskSetId, removeOptionalReqId) =>
-    client.post(`/users/${userId}/task-assignments/${taskSetId}/remove-optional`, {
-      removeOptionalReqId,
-    }).then((r) => r.data),
+  // `which` is the library optional's id, or { stepId } for a pick from an
+  // earlier edition of the badge (the library no longer has its optional).
+  removeOptional:    (userId, taskSetId, which) =>
+    client.post(`/users/${userId}/task-assignments/${taskSetId}/remove-optional`,
+      typeof which === 'object' ? { removeStepId: which.stepId } : { removeOptionalReqId: which },
+    ).then((r) => r.data),
 
   bookmark:          (userId, badgeId) =>
     client.post(`/users/${userId}/badges/${badgeId}/bookmark`).then((r) => r.data),

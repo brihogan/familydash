@@ -20,7 +20,7 @@ import { familyApi } from '../api/family.api.js';
 import { BADGE_LEVELS } from '../constants/badgeLevels.js';
 import BadgeImageLightbox from '../components/badges/BadgeImageLightbox.jsx';
 import BadgePreviewModal from '../components/badges/BadgePreviewModal.jsx';
-import OptionalPickerModal from '../components/badges/OptionalPickerModal.jsx';
+import OptionalPickerModal, { countOptionalPicks } from '../components/badges/OptionalPickerModal.jsx';
 import StepText from '../utils/stepText.jsx';
 import BadgeBrowser from '../components/badges/BadgeBrowser.jsx';
 import Modal from '../components/shared/Modal.jsx';
@@ -2634,9 +2634,7 @@ export default function UserTaskDetailPage() {
           const levelOptCnt = (taskSet?.level_opt_counts && taskSet?.badge_level)
             ? (taskSet.level_opt_counts[taskSet.badge_level] ?? 0)
             : 0;
-          const pickCount = new Set(
-            steps.filter((s) => s.is_optional && s.is_active !== 0).map((s) => s.badge_opt_req_id)
-          ).size;
+          const pickCount = countOptionalPicks(steps);
           const needsMorePicks = !!taskSet?.badge_id && pickCount < levelOptCnt;
           if (!needsMorePicks) {
             const isPending = !!(result.set_pending_approval || result.approval_status === 'pending');
@@ -2772,7 +2770,7 @@ export default function UserTaskDetailPage() {
   // Badge optional-pick shortfall (how many more the kid needs to pick)
   const badgeLevel        = taskSet?.badge_level;
   const levelOptCount     = (taskSet?.level_opt_counts && badgeLevel) ? (taskSet.level_opt_counts[badgeLevel] ?? 0) : 0;
-  const selectedOptCount  = selectedOptReqIds.size;
+  const selectedOptCount  = countOptionalPicks(steps);
   const optionalsRemaining = Math.max(0, levelOptCount - selectedOptCount);
   const needsPicks         = !!taskSet?.badge_id && optionalsRemaining > 0;
 
