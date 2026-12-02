@@ -675,7 +675,7 @@ describe('a badge with learning pages, as a booklet', () => {
 });
 
 describe('binder covers', () => {
-  it('prints each chosen person\'s avatar and name large, one a sheet or two to cut', async () => {
+  it('prints each chosen person\'s avatar, name and level pill, full page or 7 × 8.5 in to cut', async () => {
     db.prepare(`UPDATE users SET avatar_emoji = '🦊', avatar_color = '#f97316' WHERE id = ?`).run(kid.id);
     const make = async (token, userIds, paper) => request(app).post('/api/print/reports').set(as(token)).send({ kind: 'covers', userIds, options: { paper } });
     const one = await make(fam.parentToken, [kid.id, other.id], 'letter');
@@ -683,15 +683,17 @@ describe('binder covers', () => {
     expect(one.body.title).toBe('Binder covers');
     const html = (await request(app).get(`/api/print/reports/${one.body.id}/html`).set(as(fam.parentToken))).text;
     expect(html).toContain('@page { size: 215.9mm 279.4mm; margin: 0; }');
-    expect(html).toContain(`<div class="av" style="background:#f97316"><span class="em">🦊</span></div><h1>${kid.name}</h1><p class="lvl">Level 1</p>`);
+    expect(html).toContain(`<div class="av" style="background:#f97316"><span class="em">🦊</span></div><h1>${kid.name}</h1><p class="lvl" style="background:#FDE047;border-color:#FBBF24;color:#713F12"><span class="an">🦦</span>Level 1 · Otter</p>`);
     expect(html).toMatch(/<section class="cv"><img class="logo" src="[^"]*curiosity-untamed\.png"/);
     expect(html.match(/<div class="sheet">/g)).toHaveLength(2);
 
-    const two = await make(fam.parentToken, [kid.id, other.id, fam.parent.id], 'letter-2up');
+    const two = await make(fam.parentToken, [kid.id, other.id, fam.parent.id], 'binder');
     const html2 = (await request(app).get(`/api/print/reports/${two.body.id}/html`).set(as(fam.parentToken))).text;
-    expect(html2).toContain('@page { size: 279.4mm 215.9mm; margin: 0; }');
-    expect(html2.match(/<div class="sheet">/g)).toHaveLength(2);           // three covers, two to a sheet
-    expect(two.body.notes[0]).toBe('3 covers on 2 sheets of Letter.');
+    expect(html2).toContain('@page { size: 279.4mm 215.9mm; margin: 0; }');    // landscape Letter
+    expect(html2).toContain('width: 177.8mm; height: 215.9mm');               // the cover: 7 × 8.5 in
+    expect(html2.match(/<div class="sheet">/g)).toHaveLength(3);            // one to a sheet, one cut each
+    expect(html2.match(/<div class="cut">/g)).toHaveLength(3);
+    expect(two.body.notes[0]).toBe('3 covers on 3 sheets of Letter.');
 
     // a kid prints only their own
     expect((await make(kid.token, [other.id], 'letter')).status).toBe(403);

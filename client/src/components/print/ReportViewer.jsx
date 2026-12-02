@@ -148,13 +148,17 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
       {html && covers && (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           In the print dialog choose paper size <b>{levels && !twoUp ? paper : 'Letter'}</b>, margins <b>None</b>, and turn on <b>Background graphics</b>.
-          {levels
+          {report?.kind === 'covers'
+            ? (report?.options?.paper === 'letter'
+              ? <> Each cover is a full sheet, to slip into the clear front of a binder.</>
+              : twoUp   // covers made before the 7 in size
+              ? <> It prints <b>landscape</b>, two covers to a sheet: cut down the middle, then slip each into the front of a half-size binder.</>
+              : <> It prints <b>landscape</b>, one cover to a sheet at the left: cut down the dashed line, 7 in from the left edge, for a 7 × 8.5 in cover.</>)
+            : levels
             ? (twoUp
               ? <> It prints <b>landscape</b>, two copies to a sheet: print <b>two-sided</b> (flip on the short edge), then cut down the middle.</>
               : <> Print <b>two-sided</b> (flip on the long edge): the levels on the front, the awards on the back.</>)
-            : twoUp
-            ? <> It prints <b>landscape</b>, two covers to a sheet: cut down the middle, then slip each into the front of a half-size binder.</>
-            : <> Each cover is a full sheet, to slip into the clear front of a binder.</>}
+            : null}
         </p>
       )}
 

@@ -4,11 +4,11 @@ import StepTypePill from '../badges/StepTypePill.jsx';
 // The badge steps still to do that mean making or doing something (Action) or
 // going somewhere (Visit), across the family, grouped by badge — so a parent
 // can see what to set up, and where to take whom. A step two kids share is one
-// line with both of them.
+// line with both of them, their avatars stacked as in the badge list above.
 export default function HandsOnSteps({ steps, onOpen }) {
   const sections = [
-    ['action', 'make', 'Things to make and do', 'Hands-on steps still to do'],
     ['visit', 'go', 'Places to go', 'Outings still to do'],
+    ['action', 'make', 'Things to make and do', 'Hands-on steps still to do'],
   ].map(([kind, mode, title, sub]) => {
     const byBadge = new Map();
     for (const st of steps.filter((x) => x.kind === kind)) {
@@ -44,6 +44,16 @@ export default function HandsOnSteps({ steps, onOpen }) {
                   {b.steps.map((st, i) => (
                     <li key={i} className="flex items-start gap-3 px-3 py-2">
                       <p className="flex-1 min-w-0 text-sm text-gray-700 dark:text-gray-300 leading-snug">{st.title}</p>
+                      {st.people.length > 1 ? (
+                        <div className="flex items-center -space-x-2 shrink-0" aria-label={st.people.map((p) => p.name).join(', ')}>
+                          {st.people.map((p) => (
+                            <button key={p.id} type="button" onClick={() => onOpen(p)} title={`Open ${p.name}’s ${b.name}`}
+                              className="ring-2 ring-white dark:ring-gray-800 rounded-full hover:z-10 hover:scale-110 transition-transform">
+                              <Avatar name={p.name} color={p.avatar_color || '#6366f1'} emoji={p.avatar_emoji} size="xs" />
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
                       <div className="flex flex-wrap justify-end gap-1 shrink-0 max-w-[45%]">
                         {st.people.map((p) => (
                           <button key={p.id} type="button" onClick={() => onOpen(p)} title={`Open ${p.name}’s ${b.name}`}
@@ -53,6 +63,7 @@ export default function HandsOnSteps({ steps, onOpen }) {
                           </button>
                         ))}
                       </div>
+                      )}
                     </li>
                   ))}
                 </ul>

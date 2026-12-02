@@ -171,7 +171,7 @@ export default function PrintPage() {
 
   // binder covers
   const [coverIds, setCoverIds] = useState(new Set());
-  const [coverPaper, setCoverPaper] = useState('letter');
+  const [coverPaper, setCoverPaper] = useState('binder');
   const toggleCover = (id) => setCoverIds((c) => { const n = new Set(c); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const makeCovers = async () => {
     setBusy('covers'); setError('');
@@ -296,7 +296,7 @@ export default function PrintPage() {
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <span className={label}>Paper</span>
-            <Select value={coverPaper} onChange={setCoverPaper} options={{ letter: 'Letter — one cover a sheet', 'letter-2up': 'Letter, two-up (cut in half)' }} />
+            <Select value={coverPaper} onChange={setCoverPaper} options={{ binder: 'Half-letter binder — 7 × 8.5 in', letter: 'Full Letter page' }} />
           </div>
           <span className="py-2 text-xs text-gray-500 dark:text-gray-400">
             <button type="button" className="underline hover:text-brand-600" onClick={() => setCoverIds(new Set(overview.members.map((m) => m.id)))}>All</button>

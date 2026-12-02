@@ -15,7 +15,7 @@ import { loadLibrary, buildPacks } from './packs.js';
 import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
 import { classifyMissing } from './stepModes.js';
 import { cleanFlavor, ensureFlavor, withFlavor } from './guideFlavor.js';
-import { renderLevelsSheet, LEVEL_PAPERS } from './levelsSheet.js';
+import { renderLevelsSheet, LEVEL_PAPERS, LEVELS } from './levelsSheet.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
@@ -254,72 +254,59 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
 }
 
 // ── binder covers ───────────────────────────────────────────────────────────
-// A cover to slip into the clear front of each person's binder: their avatar
-// (emoji on their colour, as in the app) and their name, printed large. One
-// to a sheet of Letter, or two to a landscape sheet to cut in half.
+// A cover to slip into the clear front of each person's binder: the logo, their
+// avatar (emoji on their colour, as in the app), their name printed large, and
+// their level in a pill of the level's colour with its animal.
+//   binder  7 × 8.5 in, for a half-letter binder: one to a landscape sheet of
+//           Letter, at the left edge, so one cut 7 in from the left finishes it
+//   letter  a full sheet of Letter
 const coverEsc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const LEVEL_LABEL = { preschool: 'Preschool', level1: 'Level 1', level2: 'Level 2', level3: 'Level 3', level4: 'Level 4', level5: 'Level 5' };
+const LEVEL_BY_KEY = Object.fromEntries(LEVELS.map((l) => [l.key, l]));
+export const COVER_PAPERS = ['binder', 'letter'];
 export function renderCovers(people, paper, logo = LOGO) {
-  const half = paper === 'letter-2up';
-  const W = half ? 139.7 : 215.9, H = half ? 215.9 : 279.4;
+  const binder = paper !== 'letter';
+  const W = binder ? 177.8 : 215.9, H = binder ? 215.9 : 279.4;
   const one = (p) => {
     const colour = /^#[0-9a-f]{3,8}$/i.test(p.avatar_color || '') ? p.avatar_color : '#a8a29e';
     const initials = String(p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    const lv = LEVEL_BY_KEY[p.badge_level];
     return `<section class="cv">${logo ? `<img class="logo" src="${coverEsc(logo)}" alt="Curiosity Untamed">` : ''}<div class="av" style="background:${colour}">`
       + (p.avatar_emoji ? `<span class="em">${coverEsc(p.avatar_emoji)}</span>` : `<span class="ini">${coverEsc(initials)}</span>`)
       + `</div><h1>${coverEsc(p.name)}</h1>`
-      + (LEVEL_LABEL[p.badge_level] ? `<p class="lvl">${LEVEL_LABEL[p.badge_level]}</p>` : '') + `</section>`;
+      + (lv ? `<p class="lvl" style="background:${lv.color};border-color:${lv.border};color:${lv.text}"><span class="an">${lv.emoji}</span>${coverEsc(lv.name)} · ${coverEsc(lv.animal)}</p>` : '')
+      + `</section>`;
   };
-  const sheets = [];
-  if (half) for (let i = 0; i < people.length; i += 2) sheets.push(one(people[i]) + (people[i + 1] ? one(people[i + 1]) : '<section class="cv"></section>'));
-  else for (const p of people) sheets.push(one(p));
-  const s = half ? 1 : 1.45;          // a full page draws everything larger
+  // the cut: a fine dashed line down the sheet at the cover's right edge
+  const sheets = people.map((p) => one(p) + (binder ? '<div class="cut"></div>' : ''));
+  const s = binder ? 1 : 1.45;          // a bigger page draws everything larger
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Binder covers</title><style>
-  @page { size: ${half ? '279.4mm 215.9mm' : '215.9mm 279.4mm'}; margin: 0; }
+  @page { size: ${binder ? '279.4mm 215.9mm' : '215.9mm 279.4mm'}; margin: 0; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; background: #fff; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
-  .sheet { display: flex; width: ${half ? 279.4 : 215.9}mm; height: ${H}mm; break-after: page; page-break-after: always; }
+  .sheet { display: flex; position: relative; width: ${binder ? 279.4 : 215.9}mm; height: ${H}mm; break-after: page; page-break-after: always; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
-  .cv { box-sizing: border-box; width: ${W}mm; height: ${H}mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${(12 * s).toFixed(1)}mm; padding: 20mm 14mm; }
-  .av { width: ${(82 * s).toFixed(1)}mm; height: ${(82 * s).toFixed(1)}mm; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  .cv { position: relative; box-sizing: border-box; width: ${W}mm; height: ${H}mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${(binder ? 9 : 12) * s}mm; padding: ${binder ? 12 : 20}mm 14mm; }
+  .cut { position: absolute; left: ${W}mm; top: 0; bottom: 0; border-left: 0.25mm dashed #a8a29e; }
+  .cut::after { content: "✂ cut here — 7 in"; position: absolute; top: 8mm; left: 2mm; font: 8pt ui-sans-serif, system-ui, sans-serif; color: #a8a29e; white-space: nowrap; }
+  .av { flex: none; width: ${(82 * s).toFixed(1)}mm; height: ${(82 * s).toFixed(1)}mm; border-radius: 50%; display: grid; place-items: center; color: #fff;
     border: ${(5 * s).toFixed(1)}mm solid #e7e5e4; box-sizing: border-box; }
   .em { font: ${(132 * s).toFixed(0)}pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
   .ini { font: 700 ${(80 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; }
-  .cv { position: relative; }
   .logo { width: ${(62 * s).toFixed(1)}mm; margin-bottom: -${(2 * s).toFixed(1)}mm; }
-  .lvl { margin: -${(8 * s).toFixed(1)}mm 0 0; font: 700 ${(15 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #57534e; }
+  .lvl { margin: -${(6 * s).toFixed(1)}mm 0 0; display: inline-flex; align-items: center; gap: ${(2.4 * s).toFixed(1)}mm;
+    padding: ${(1.6 * s).toFixed(1)}mm ${(6 * s).toFixed(1)}mm ${(1.6 * s).toFixed(1)}mm ${(3.6 * s).toFixed(1)}mm; border-radius: 99px; border: ${(0.8 * s).toFixed(2)}mm solid;
+    font: 700 ${(14 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  .lvl .an { font: ${(20 * s).toFixed(0)}pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; letter-spacing: 0; }
   h1 { margin: 0; font-size: ${(44 * s).toFixed(0)}pt; font-weight: 600; line-height: 1.05; color: #1c1917; text-align: center; overflow-wrap: anywhere; }
   @media screen { html, body { background: #e9e6e0; } body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
     .sheet { background: #fff; box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
   </style></head><body>${sheets.map((x) => `<div class="sheet">${x}</div>`).join('\n')}</body></html>`;
 }
 
-// ── levels and awards ───────────────────────────────────────────────────────
-/** The awards for the back of the levels sheet: the Gem Award, the highest, first. */
-export function levelsSheetAwards(db, imgSrc = imageResolver()) {
-  return db.prepare(`SELECT id, name, description, image_file FROM badges WHERE is_award = 1 AND is_active = 1 ORDER BY id`).all()
-    .sort((a, b) => (/^gem award$/i.test(b.name) ? 1 : 0) - (/^gem award$/i.test(a.name) ? 1 : 0))
-    .map((a) => ({ name: a.name, description: a.description || '', img: imgSrc(a) }));
-}
-
-export function createLevelsReport(db, { familyId, createdBy, paper, punch = false }) {
-  const p = LEVEL_PAPERS[paper] ? paper : 'letter';
-  const people = db.prepare(`SELECT name, avatar_emoji, avatar_color, badge_level FROM users WHERE family_id = ? AND is_active = 1 ORDER BY name`).all(familyId);
-  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO, paper: p, punch: !!punch });
-  return insert(db, {
-    family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'levels', title: 'Levels and awards',
-    options: JSON.stringify({ paper: p, punch: !!punch }), status: 'ready', progress_total: 0, html,
-    notes: JSON.stringify([p === 'letter-2up'
-      ? 'Two copies on one sheet of Letter, printed on both sides, to cut in half: the levels on the front, the awards on the back.'
-      : 'One sheet, printed on both sides: the levels on the front, the awards on the back.']),
-    finished_at: new Date().toISOString(),
-  });
-}
-
 export function createCoverReport(db, { familyId, createdBy, people, paper }) {
-  const p = paper === 'letter-2up' ? 'letter-2up' : 'letter';
+  const p = paper === 'letter' ? 'letter' : 'binder';
   const html = renderCovers(people, p);
-  const sheets = p === 'letter-2up' ? Math.ceil(people.length / 2) : people.length;
+  const sheets = people.length;
   return insert(db, {
     family_id: familyId, created_by: createdBy, subject_user_id: people.length === 1 ? people[0].id : null, kind: 'covers',
     title: people.length === 1 ? `Binder cover for ${people[0].name}` : 'Binder covers',

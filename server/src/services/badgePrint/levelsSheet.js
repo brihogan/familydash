@@ -7,12 +7,12 @@
  * Level colours, animals and ages mirror client/src/constants/badgeLevels.js.
  */
 export const LEVELS = [
-  { key: 'preschool', name: 'Preschool', animal: 'Penguin',   emoji: '🐧', ages: 'Ages 3–5',   color: '#FCA5A5', border: '#EF4444', colorName: 'Red' },
-  { key: 'level1',    name: 'Level 1',   animal: 'Otter',     emoji: '🦦', ages: 'Ages 5–8',   color: '#FDE047', border: '#FBBF24', colorName: 'Yellow' },
-  { key: 'level2',    name: 'Level 2',   animal: 'Dolphin',   emoji: '🐬', ages: 'Ages 8–11',  color: '#60A5FA', border: '#3B82F6', colorName: 'Blue' },
-  { key: 'level3',    name: 'Level 3',   animal: 'Lizard',    emoji: '🦎', ages: 'Ages 11–14', color: '#86EFAC', border: '#22C55E', colorName: 'Green' },
-  { key: 'level4',    name: 'Level 4',   animal: 'Eagle',     emoji: '🦅', ages: 'Ages 14–18', color: '#D1D5DB', border: '#6B7280', colorName: 'Silver' },
-  { key: 'level5',    name: 'Level 5',   animal: 'Owl',       emoji: '🦉', ages: 'Adults 18+', color: '#374151', border: '#111827', colorName: 'Charcoal' },
+  { key: 'preschool', name: 'Preschool', animal: 'Penguin',   emoji: '🐧', ages: 'Ages 3–5',   color: '#FCA5A5', border: '#EF4444', text: '#7F1D1D', colorName: 'Red' },
+  { key: 'level1',    name: 'Level 1',   animal: 'Otter',     emoji: '🦦', ages: 'Ages 5–8',   color: '#FDE047', border: '#FBBF24', text: '#713F12', colorName: 'Yellow' },
+  { key: 'level2',    name: 'Level 2',   animal: 'Dolphin',   emoji: '🐬', ages: 'Ages 8–11',  color: '#60A5FA', border: '#3B82F6', text: '#1E3A8A', colorName: 'Blue' },
+  { key: 'level3',    name: 'Level 3',   animal: 'Lizard',    emoji: '🦎', ages: 'Ages 11–14', color: '#86EFAC', border: '#22C55E', text: '#14532D', colorName: 'Green' },
+  { key: 'level4',    name: 'Level 4',   animal: 'Eagle',     emoji: '🦅', ages: 'Ages 14–18', color: '#D1D5DB', border: '#6B7280', text: '#1F2937', colorName: 'Silver' },
+  { key: 'level5',    name: 'Level 5',   animal: 'Owl',       emoji: '🦉', ages: 'Adults 18+', color: '#374151', border: '#111827', text: '#FFFFFF', colorName: 'Charcoal' },
 ];
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -49,7 +49,7 @@ function subject(req, userId) {
 }
 
 const optionsSchema = z.object({
-  paper: z.enum(PAPERS).optional(),
+  paper: z.enum([...PAPERS, 'binder']).optional(),   // binder: covers only
   area: z.string().max(60).optional(),
   taskSetIds: z.array(z.number().int()).max(200).optional(),
   includeTeaching: z.boolean().optional(),

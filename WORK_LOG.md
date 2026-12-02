@@ -2,6 +2,19 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Shared page: places to go first, stacked avatars
+
+On /tasks/shared, "Places to go" now comes before "Things to make and do"; a
+step more than one person has shows their avatars stacked (each opens that
+person's badge), as in the badge list at the top. One person keeps the name pill.
+
+### 2026-12-02 — Binder covers 7 × 8.5 in, with a level pill
+
+Covers default to 7 × 8.5 in for a half-letter binder: one to a landscape
+Letter sheet at the left edge, with a dashed cut line at 7 in. The level is a
+pill in the level's colours with its animal. Full Letter page still offered;
+the two-up option is gone (old reports keep their note).
+
 ### 2026-12-02 — Levels sheet: room for a hole punch
 
 Optional punch margin on the levels sheet: nothing within 20mm of the binding
