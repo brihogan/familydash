@@ -699,3 +699,22 @@ describe('binder covers', () => {
   });
 });
 
+describe('awards on paper', () => {
+  it('ticks the steps of an award already done in the app', async () => {
+    n++;
+    const award = db.prepare(`INSERT INTO badges (name, slug, category, is_award, award_type, award_config, description)
+      VALUES (?, ?, 'Awards', 1, 'task_list', ?, 'Life skills.') RETURNING *`)
+      .get(`Skills ${n}`, `skills-${n}`, JSON.stringify({ per_level: { level1: [{ type: 'activity', text: 'Make your bed' }, { type: 'activity', text: 'Fold the laundry' }] } }));
+    const ts = db.prepare(`INSERT INTO task_sets (family_id, name, badge_id, badge_level) VALUES (?, ?, ?, 'level1') RETURNING id`).get(fam.family.id, award.name, award.id).id;
+    db.prepare('INSERT INTO task_assignments (task_set_id, user_id) VALUES (?, ?)').run(ts, kid.id);
+    const step = db.prepare('INSERT INTO task_steps (task_set_id, name, sort_order) VALUES (?, ?, ?) RETURNING id');
+    const bed = step.get(ts, 'Make your bed', 0).id;
+    step.get(ts, 'Fold the laundry', 1);
+    db.prepare('INSERT INTO task_step_completions (task_step_id, task_set_id, user_id) VALUES (?, ?, ?)').run(bed, ts, kid.id);
+    const res = await request(app).post('/api/print/reports').set(as(kid.token)).send({ kind: 'pack', userId: kid.id, options: { taskSetIds: [ts] } });
+    const { text } = await request(app).get(`/api/print/reports/${res.body.id}/html`).set(as(kid.token));
+    expect(text).toContain('<li><span class="box done"></span><span class="t">Make your bed</span>');
+    expect(text).toContain('<li><span class="box"></span><span class="t">Fold the laundry</span>');
+  });
+});
+

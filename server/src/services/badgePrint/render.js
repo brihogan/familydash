@@ -723,12 +723,32 @@ export function renderHandbook(opts = {}, data = {}) {
     const src = x && imgSrc(x);
     return src ? `<img class="thumb" src="${esc(src)}" alt="">` : `<span class="thumb ph">${esc((x && x.emoji) || '★')}</span>`;
   };
-  const tile = (x, label) =>
+  const tile = (x, label, done = false) =>
     `<div class="aw-tile">${thumb(x).replace('class="thumb', 'class="thumb big')}`
-    + `<p class="tn">${esc(label)}</p><p class="tl"><span class="box"></span>earned<i></i></p></div>`;
+    + `<p class="tn">${esc(label)}</p><p class="tl"><span class="box${done ? ' done' : ''}"></span>earned<i></i></p></div>`;
+
+  // Which of an award's printed items the person has done in the app. Each
+  // printed item takes the first unused step of theirs with the same words,
+  // else the same badge, else the same Area (an award can ask for two badges
+  // from one Area, so each step is used once).
+  const sameText = (a, b2) => String(a || '').toLowerCase().replace(/[^a-z0-9]+/g, '') === String(b2 || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  function awardDone(b) {
+    const mine = (PACKS && PACKS.get(b.id)?.awardSteps) || [];
+    const used = new Set();
+    const take = (test) => { const i = mine.findIndex((m, j) => !used.has(j) && test(m)); if (i < 0) return null; used.add(i); return mine[i]; };
+    return (st) => {
+      const hit = take((m) => sameText(m.name, st.text))
+        || (st.badge && take((m) => m.badgeId === st.badge.id))
+        || (st.area && take((m) => m.area === st.area));
+      return !!hit?.done;
+    };
+  }
 
   function awardBody(b, lvl) {
     const { steps, cfg } = awardSteps(b, lvl.key);
+    const isDone = awardDone(b);
+    for (const st of steps) st.done = isDone(st);
+    const box = (st) => `<span class="box${st.done ? ' done' : ''}"></span>`;
     const h = (t) => `<h3 class="req-h">${esc(t)}</h3>`;
     switch (b.award_type) {
       case 'task_list': {
@@ -740,18 +760,18 @@ export function renderHandbook(opts = {}, data = {}) {
             : lv === lvl.key ? `${lvl.label} — new at this level`
             : `Carried from ${(LEVELS.find((l) => l.key === lv) || {}).label || lv}`;
           return h(lab) + `<ul class="aw-list${items.length > 8 ? ' cols' : ''}">` + items.map((st) =>
-            `<li><span class="box"></span>${st.kind === 'badge' ? thumb(st.badge) : ''}`
+            `<li>${box(st)}${st.kind === 'badge' ? thumb(st.badge) : ''}`
             + `<span class="t">${esc(st.text)}</span>${st.kind === 'area' ? '<i class="fill"></i>' : ''}</li>`).join('') + `</ul>`;
         }).join('');
       }
       case 'specific_badges':
         return h(`Earn all ${steps.length}, each at ${lvl.label}`)
-          + `<div class="aw-tiles">${steps.map((st) => tile(st.badge, st.label)).join('')}</div>`;
+          + `<div class="aw-tiles">${steps.map((st) => tile(st.badge, st.label, st.done)).join('')}</div>`;
       case 'area_coverage':
         return h(`One badge from every Area, all at ${lvl.label}`)
           + `<div class="aw-areas">` + steps.map((st) => {
             const hue = CATEGORY_HUE[st.area] || { ink: '#78716c' };
-            return `<div class="aw-area"><span class="box"></span><span class="chip" style="background:${hue.ink}"></span>`
+            return `<div class="aw-area">${box(st)}<span class="chip" style="background:${hue.ink}"></span>`
               + `<b>${esc(st.text)}</b><span class="lab">badge</span><i></i></div>`;
           }).join('') + `</div>`;
       case 'count_at_level': {

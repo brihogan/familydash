@@ -90,9 +90,22 @@ export function buildPacks(db, userId, taskSetIds = null) {
   `);
   // What kind of step it is (know, make, go…): see services/stepKinds.js.
   const modeOf = stepModeFinder(db);
+  const awardStepsOf = db.prepare(`
+    SELECT s.name, s.linked_badge_id, s.linked_badge_category, s.repeat_count,
+           (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = ?) AS done_count
+    FROM task_steps s WHERE s.task_set_id = ? AND s.is_active = 1 ORDER BY s.sort_order ASC, s.id ASC
+  `);
   const packs = new Map(), callouts = [], rows = [];
   for (const it of items) {
-    if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }
+    if (it.isAward) {
+      // An award's own steps, and which are done, so its sheet ticks them off.
+      const steps = awardStepsOf.all(userId, it.taskSetId).map((s) => ({
+        name: s.name, badgeId: s.linked_badge_id, area: s.linked_badge_category,
+        done: s.done_count >= Math.max(1, s.repeat_count || 1),
+      }));
+      packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId, awardSteps: steps });
+      continue;
+    }
     const must = [], pool = [];
     for (const s of stepsOf.all(userId, userId, it.taskSetId)) {
       // Enrollment stores a step as name = short title, description = full text

@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Award steps done in the app are ticked on paper
+
+buildPacks loads each award's own steps and whether they're done; the award
+sheet ticks a printed item that matches one by wording, badge or Area (each
+used once). Brian's Life Skills: 171 of 180 ticked, as in the app.
+
 ### 2026-12-02 — Binder covers
 
 New "Binder covers" on the Print page: pick family members, Letter one a sheet
