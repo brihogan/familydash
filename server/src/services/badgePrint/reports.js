@@ -13,6 +13,7 @@ import { fileURLToPath } from 'url';
 import { renderHandbook } from './render.js';
 import { loadLibrary, buildPacks } from './packs.js';
 import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
+import { classifyMissing } from './stepModes.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
@@ -204,6 +205,8 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
   const badgesById = new Map(loadLibrary(db).badges.map((b) => [b.id, b]));
   const started = (async () => {
     try {
+      // Steps reworded since the library classified them get their kind now (one small call).
+      if (!write) await classifyMissing(db, [...built.packs.values()].flatMap((p) => [...p.must, ...p.pool]));
       const res = await ensureTeaching({
         db, rows: built.rows, badgesById, tone: opts.tone, limit: TEACHING_LIMIT,
         onProgress: (done, total) => progress.run(done, total, id), ...(write ? { write } : {}),

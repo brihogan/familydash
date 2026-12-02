@@ -52,6 +52,7 @@ const TAB_H = 9;           // mm, the numbered tab on a booklet page's outer edg
 // the printer's ⅛″ border, so the tab's colour runs right to the cut and the
 // number sits about 6mm inside it.
 const TAB_W = 11, TAB_W_FOLD = 17;
+const CUT_GAP = 3.2;       // mm, ⅛″: what a home printer leaves unprinted at the paper's edge
 
 const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
   @page { size: ${w * perSheet}mm ${h}mm; margin: 0; }
@@ -86,6 +87,13 @@ const cssFor = ({ w, h, mx, my, bind }, perSheet) => `
     border-radius: 1.6mm 0 0 1.6mm; color: #fff; font: 700 8pt/1 ui-sans-serif, system-ui, sans-serif;
   }
   .hwin.back .pgtab { right: auto; left: 0; justify-content: flex-end; padding: 0 2.2mm 0 0; border-radius: 0 1.6mm 1.6mm 0; }
+  /* On loose two-up sheets half the tabs sit at the middle of the paper, which
+     is cut. There the tab stops ⅛″ short of the cut, the same gap the printer
+     leaves at the paper's edge, so a cut a little off centre does not leave a
+     sliver of it on the next page. It is that much shorter, so it still
+     ends where the others do, clear of the text. */
+  .hwin.cutedge .pgtab { right: ${CUT_GAP}mm; width: ${TAB_W - CUT_GAP}mm; }   /* and ends where the others do */
+  .hwin.back.cutedge .pgtab { right: auto; left: ${CUT_GAP}mm; }
   .hwin.fold .pgtab { width: ${TAB_W_FOLD}mm; padding-left: 2.6mm; }
   .hwin.fold.back .pgtab { padding: 0 2.6mm 0 0; }
   .notes h4 { margin: 0 0 3mm; font: 700 7pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .12em;
@@ -206,6 +214,12 @@ export function paginateSheets(doc, { duplex = false, punch = false } = {}) {
     return win;
   };
   const sheet = (...wins) => {
+    // Two-up and cut: the left page's outer edge is the cut when it is bound on
+    // its left (a front), and the right page's when it is bound on its right (a back).
+    if (twoUp && layout !== 'booklet' && wins.length === 2) {
+      if (!wins[0].classList.contains('back')) wins[0].classList.add('cutedge');
+      if (wins[1].classList.contains('back')) wins[1].classList.add('cutedge');
+    }
     const s = doc.createElement('div');
     s.className = 'psheet';
     s.append(...wins);

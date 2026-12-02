@@ -548,6 +548,49 @@ describe('a badge with learning pages, as a booklet', () => {
     expect((await request(app).get(`/api/print/reports/${res.body.id}`).set(as(kid.token))).body.options.stepPages).toBe(false);
   });
 
+  it('keeps a finished step in the contents, marked done and not printed, with its pill', async () => {
+    const { badge, opts } = seedBadge();
+    db.prepare(`UPDATE badge_level_requirements SET ai_mode = 'know' WHERE badge_id = ?`).run(badge.id);
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const step = db.prepare(`SELECT s.id, s.task_set_id FROM task_steps s JOIN task_sets t ON t.id = s.task_set_id
+      WHERE t.badge_id = ? AND s.name = 'Name the parts of a tree'`).get(badge.id);
+    db.prepare(`INSERT INTO task_step_completions (task_step_id, task_set_id, user_id, completed_at) VALUES (?, ?, ?, '2026-11-28 15:00:00')`)
+      .run(step.id, step.task_set_id, kid.id);
+    const written = [];
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+      options: { includeTeaching: true }, write: async (req) => { written.push(req.text); return page('A page'); } });
+    await r.started;
+    const html = db.prepare('SELECT html FROM print_reports WHERE id = ?').get(r.id).html;
+    expect(html).toMatch(/<span class="box done"><\/span><span class="ip" [^>]*><span class="pn">1<\/span><svg[^>]*aria-label="Learn">/);
+    expect(html).toContain('<span class="doneinfo"><b>✓ Completed Nov 28</b><span>not printed</span></span>');
+    expect(html).not.toContain(`id="st-${badge.id}-1"`);                      // no learning section for it
+    expect(written).not.toContain('Be able to name the different parts of a tree.');   // nor a page written
+  });
+
+  it('gives "earn another badge first" a pill of its own', async () => {
+    const { badge, opts } = seedBadge();
+    db.prepare(`UPDATE badge_level_requirements SET text = 'Earn the Seeds badge first.', short_text = NULL, ai_mode = 'meta' WHERE badge_id = ?`).run(badge.id);
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+      options: { includeTeaching: true }, write: async () => page('A page') });
+    await r.started;
+    const html = db.prepare('SELECT html FROM print_reports WHERE id = ?').get(r.id).html;
+    expect(html).toMatch(/aria-label="Earn">.*<span class="st">Earn the Seeds badge first<\/span>/);
+  });
+
+  it('classifies a step the library no longer has words for, once, and remembers it', async () => {
+    const { classifyMissing } = await import('../src/services/badgePrint/stepModes.js');
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const { buildPacks } = await import('../src/services/badgePrint/packs.js');
+    const rows = [...buildPacks(db, kid.id).packs.get(badge.id).must];
+    expect(rows[0].ai_mode).toBe(null);                                       // the library row is unclassified
+    const client = { messages: { create: async () => ({ content: [{ type: 'tool_use', input: { items: [{ n: 1, mode: 'do' }] } }] }) } };
+    expect(await classifyMissing(db, rows, { client })).toBe(1);
+    expect(rows[0].ai_mode).toBe('do');
+    expect(buildPacks(db, kid.id).packs.get(badge.id).must[0].ai_mode).toBe('do');   // kept on the step
+  });
+
   it('names a report after what is in it, so a saved PDF is called that too', async () => {
     const { badge, html } = await make({ paper: 'letter-2up', fold: true }, async () => page('A page'));
     const row = db.prepare('SELECT title FROM print_reports ORDER BY id DESC LIMIT 1').get();

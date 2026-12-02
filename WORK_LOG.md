@@ -2,6 +2,16 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Finished steps, an Earn pill, and every step typed
+
+A finished step stays in a booklet's contents, ticked, with "✓ Completed {date} /
+not printed" in place of page, date and initials, and gets no learning section
+(or page written). "Earn the X badge first" steps get a teal Earn pill. Steps a
+library refresh reworded are classified once and keep it (task_steps.ai_mode,
+v102; stepModes.js, run when a learning-pages report is made, and
+classifyUntypedSteps.mjs for those already in progress). On loose two-up sheets,
+tabs at the middle cut stop ⅛″ short of it and end where the others do.
+
 ### 2026-12-02 — Optionals that repeat a step are not offered
 
 Some published badges list a step twice (Candle Making's optional #19 is its

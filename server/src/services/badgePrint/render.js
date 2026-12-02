@@ -737,10 +737,18 @@ export function renderHandbook(opts = {}, data = {}) {
       svg: '<path d="M8 14.2s4.6-4.2 4.6-7.6a4.6 4.6 0 0 0-9.2 0c0 3.4 4.6 7.6 4.6 7.6z"/><circle cx="8" cy="6.5" r="1.7"/>' },
     share:  { label: 'Share',  hint: 'with people', c: '#6d28d9', bg: '#f5f3ff',
       svg: '<path d="M2 3h8.5v5.6H5.2L2 11z M12.4 5.6H14v6.6l-2.4-2H7.4V9.8"/>' },
+    earn:   { label: 'Earn',   hint: 'another badge', c: '#0f766e', bg: '#f0fdfa',
+      svg: '<circle cx="8" cy="6" r="3.8"/><path d="M5.7 9.1 4.6 14.3 8 12.6l3.4 1.7-1.1-5.2"/>' },
   };
   // The library's finer classification (scripts/classifyBadgeSteps.js) folded into four.
   const TYPE_OF_MODE = { know: 'learn', media: 'learn', make: 'action', do: 'action', go: 'visit', social: 'share' };
-  const typeOf = (r) => TYPE_OF_MODE[r && r.ai_mode] || null;
+  // "Earn the X badge first" is bookkeeping, not an activity, but it is a step
+  // to tick off, so it gets a pill of its own.
+  const typeOf = (r) => (r && r.ai_mode === 'meta' && /\bearn\b/i.test(r.text || '') ? 'earn' : TYPE_OF_MODE[r && r.ai_mode] || null);
+  const shortDate = (d) => {
+    const t = d ? new Date(String(d).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? '' : 'Z')) : null;
+    return t && !isNaN(t) ? t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  };
   const typeColours = (t) => (MONO || !t ? { c: '#57534e', bg: '#f5f5f4' } : STEP_TYPES[t]);
   const stepPill = (t, n) => {
     const { c, bg } = typeColours(t);
@@ -759,7 +767,9 @@ export function renderHandbook(opts = {}, data = {}) {
     const steps = [
       ...must.map((r, i) => ({ r, group: 'Everyone does this', e: lookupTeach(b, r, 'req', i) })),
       ...pool.map((r, i) => ({ r, group: FOR ? `${FOR} chose this` : 'You chose this', e: lookupTeach(b, r, 'opt', i) })),
-    ].map((s, i) => ({ ...s, n: i + 1, type: typeOf(s.r), title: stepTitle(s.r), id: `st-${b.id}-${i + 1}`, teach: !!(s.e && s.e.kind !== 'none') }));
+    ].map((s, i) => ({ ...s, n: i + 1, type: typeOf(s.r), title: stepTitle(s.r), id: `st-${b.id}-${i + 1}`,
+      // a step already done is not printed again: it stays in the contents, marked done
+      teach: !s.r.done && !!(s.e && s.e.kind !== 'none') }));
     const used = [...new Set(steps.map((s) => s.type).filter(Boolean))];
     const legend = used.length
       ? `<div class="bk-legend">${Object.keys(STEP_TYPES).filter((k) => used.includes(k)).map((k) =>
@@ -770,8 +780,10 @@ export function renderHandbook(opts = {}, data = {}) {
     // browser will split a table between the columns the report page lays out.
     const row = (s) => `<div class="tr"><div class="row"><div class="lead"><span class="box${s.r.done ? ' done' : ''}"></span>${stepPill(s.type, s.n)}`
       + `<span class="st">${esc(s.title)}</span></div></div>`
-      + `<span class="pg"${s.teach ? ` data-goto="${s.id}"` : ''}>${s.teach ? '' : '–'}</span>`
-      + `<span class="gap wide"></span><span class="d"></span><span class="gap"></span><span class="i"></span></div>`;
+      + (s.r.done
+        ? `<span class="doneinfo"><b>✓ Completed${shortDate(s.r.doneAt) ? ' ' + esc(shortDate(s.r.doneAt)) : ''}</b><span>not printed</span></span></div>`
+        : `<span class="pg"${s.teach ? ` data-goto="${s.id}"` : ''}>${s.teach ? '' : '–'}</span>`
+          + `<span class="gap wide"></span><span class="d"></span><span class="gap"></span><span class="i"></span></div>`);
     const head = (t) => `<h3 class="req-h grp">${t}</h3>`;
     const nMust = must.length;
     const cover = `<article class="sheet bk-cover" data-steps="${steps.length}" style="--ink:${hue.ink};--wash:${hue.wash};--ring:${ringOf(lvl)}">`
@@ -1339,6 +1351,10 @@ export function renderHandbook(opts = {}, data = {}) {
   .bk-toc .d { flex: none; width: 12mm; } .bk-toc .i { flex: none; width: 8mm; }
   .bk-toc .tr .d, .bk-toc .tr .i { border-bottom: 0.25mm solid #a8a29e; }
   .bk-toc .gap { flex: none; width: 1.6mm; } .bk-toc .gap.wide { width: 4.5mm; }
+  /* in place of page, date and initials: the same width, to the right */
+  .bk-toc .doneinfo { flex: none; width: 33.1mm; display: flex; flex-direction: column; justify-content: center; align-items: flex-end;
+    text-align: right; white-space: nowrap; font: 400 5.6pt/1.15 ui-sans-serif, system-ui, sans-serif; color: #78716c; }
+  .bk-toc .doneinfo b { font-weight: 700; color: #15803d; }
   .bk-toc .th > * { border: 0; }
   .bk-toc .grp { margin: 2.2mm 0 .5mm; break-after: avoid; }
   .bk-toc .th + .grp { margin-top: 2.2mm; }

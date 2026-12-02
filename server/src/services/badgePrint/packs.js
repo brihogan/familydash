@@ -60,14 +60,15 @@ export function listPrintable(db, userId) {
  * → { packs, callouts, rows }
  *   packs     Map(badge id → { level, must, pool, unpicked }) for the renderer
  *   callouts  one line per badge that cannot print in full yet
- *   rows      every requirement row in the pack, for the teaching generator
+ *   rows      every requirement row still to do, for the teaching generator
  */
 export function buildPacks(db, userId, taskSetIds = null) {
   const wanted = taskSetIds ? new Set(taskSetIds.map(Number)) : null;
   const items = listPrintable(db, userId).filter((i) => (wanted ? wanted.has(i.taskSetId) : !i.done));
   const stepsOf = db.prepare(`
-    SELECT s.id, s.name, s.description, s.is_optional,
+    SELECT s.id, s.name, s.description, s.is_optional, s.ai_mode,
            (SELECT COUNT(*) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = ?) AS done_count,
+           (SELECT MAX(completed_at) FROM task_step_completions c WHERE c.task_step_id = s.id AND c.user_id = ?) AS done_at,
            s.repeat_count
     FROM task_steps s
     WHERE s.task_set_id = ? AND s.is_active = 1
@@ -122,7 +123,7 @@ export function buildPacks(db, userId, taskSetIds = null) {
   for (const it of items) {
     if (it.isAward) { packs.set(it.badgeId, { level: it.level, must: [], pool: [], unpicked: 0, taskSetId: it.taskSetId }); continue; }
     const must = [], pool = [];
-    for (const s of stepsOf.all(userId, it.taskSetId)) {
+    for (const s of stepsOf.all(userId, userId, it.taskSetId)) {
       // Enrollment stores a step as name = short title, description = full text
       // when a short title exists; otherwise name is the full text.
       const hasShort = !!(s.description && s.description.trim());
@@ -132,10 +133,13 @@ export function buildPacks(db, userId, taskSetIds = null) {
         done: s.done_count >= Math.max(1, s.repeat_count || 1),
         note: s.done_count ? answersOf.all(s.id, userId).map((a) => a.input_response.trim()).join('\n') : '',
         badgeId: it.badgeId, level: it.level, optional: !!s.is_optional,
+        stepId: s.id, doneAt: s.done_count ? s.done_at : null,
       };
-      row.ai_mode = modeOf(it.badgeId, row.text, row.short_text);
+      // the library's kind for these words; else what the step was classified as
+      row.ai_mode = modeOf(it.badgeId, row.text, row.short_text) || s.ai_mode || null;
       (s.is_optional ? pool : must).push(row);
-      rows.push(row);
+      // A step already done is not printed again, so it needs no learning page.
+      if (!row.done) rows.push(row);
     }
     packs.set(it.badgeId, { level: it.level, must, pool, unpicked: it.unpicked, taskSetId: it.taskSetId });
     if (it.unpicked > 0) {

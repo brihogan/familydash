@@ -1457,4 +1457,10 @@ export function runMigrations(db) {
      WHERE status IN ('queued', 'running')
   `).run();
 
+  // v102: a step's kind (know, make, go…) kept on the step itself. Normally it
+  // comes from the library row with the same words, but a library refresh can
+  // reword a step after it was enrolled; such a step is classified once
+  // (services/badgePrint/stepModes.js) and remembers it here.
+  try { db.exec(`ALTER TABLE task_steps ADD COLUMN ai_mode TEXT`); } catch (_) {}
+
 }
