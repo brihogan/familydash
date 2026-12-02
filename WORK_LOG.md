@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — Levels sheet: choose the paper
+
+Levels and awards takes a paper: Letter, Half Letter two-up (two copies to a
+landscape Letter sheet, cut), Half Letter, A4, A5. Laid out on Letter and
+scaled to fit (LEVEL_PAPERS in levelsSheet.js).
+
 ### 2026-12-02 — Grown-up translation under emoji bubbles
 
 Under each emoji-only bubble, the remark it stands for in small grey italics,

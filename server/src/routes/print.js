@@ -117,7 +117,7 @@ router.post('/reports', (req, res, next) => {
 
     let id;
     if (body.kind === 'levels') {
-      id = createLevelsReport(db, { familyId: req.user.familyId, createdBy: req.user.userId });
+      id = createLevelsReport(db, { familyId: req.user.familyId, createdBy: req.user.userId, paper: body.options.paper });
     } else if (body.kind === 'covers') {
       // Binder covers: anyone in the family a parent picks; a kid only their own.
       const ids = [...new Set(body.userIds || [])];

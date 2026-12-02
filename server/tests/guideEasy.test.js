@@ -25,4 +25,10 @@ describe('levels sheet', () => {
     expect(html).toMatch(/Penguin[\s\S]*Mikey[\s\S]*Otter/);
     expect(html.match(/class="sheet"/g)).toHaveLength(2);
   });
+
+  it('prints two copies to a sheet on half letter, two-up', () => {
+    const html = renderLevelsSheet({ awards: [], paper: 'letter-2up' });
+    expect(html.match(/class="cell"/g)).toHaveLength(4);
+    expect(html).toContain('size: 279.4mm 215.9mm');
+  });
 });

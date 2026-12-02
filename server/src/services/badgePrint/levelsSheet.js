@@ -1,5 +1,5 @@
 /**
- * Levels and awards: one sheet of Letter, printed both sides, for a binder or
+ * Levels and awards: one sheet, printed both sides, for a binder or
  * the fridge. The front lists the badge levels: colour, animal, ages, and who
  * in the family is at each. The back lists every award with its picture and
  * what it is for.
@@ -23,7 +23,18 @@ const okColour = (c) => (/^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#a8a29e');
  *   people   [{ name, avatar_emoji, avatar_color, badge_level }]
  *   logo     URL of the Curiosity Untamed logo, or null
  */
-export function renderLevelsSheet({ awards, people = [], logo = null }) {
+// Page sizes (mm). The sheet is designed on Letter and scaled to fit the others;
+// two-up prints two copies to a landscape Letter sheet, to cut in half.
+export const LEVEL_PAPERS = {
+  letter: [215.9, 279.4], a4: [210, 297], 'half-letter': [139.7, 215.9], a5: [148, 210], 'letter-2up': [139.7, 215.9],
+};
+
+export function renderLevelsSheet({ awards, people = [], logo = null, paper = 'letter' }) {
+  if (!LEVEL_PAPERS[paper]) paper = 'letter';
+  const [W, H] = LEVEL_PAPERS[paper];
+  const twoUp = paper === 'letter-2up';
+  const k = Math.min(W / 215.9, H / 279.4);
+  const left = ((W - 215.9 * k) / 2).toFixed(2), top = ((H - 279.4 * k) / 2).toFixed(2);
   const who = (key) => people.filter((p) => p.badge_level === key)
     .map((p) => `<span class="who"><i style="background:${okColour(p.avatar_color)}">${esc(p.avatar_emoji || (p.name || '?')[0])}</i>${esc(p.name)}</span>`).join('');
   const levels = LEVELS.map((l) => `<div class="lv">
@@ -37,12 +48,19 @@ export function renderLevelsSheet({ awards, people = [], logo = null }) {
       <div><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p></div>
     </div>`).join('');
 
+  const front = `<header>${logo ? `<img src="${esc(logo)}" alt="Curiosity Untamed">` : ''}<div><h1>Badge levels</h1><p>Each level has its own colour and animal. Badges are earned at the level you are working at.</p></div></header>
+    ${levels}`;
+  const back = `<header><div><h1>Awards</h1><p>Bigger goals that bring badges together, earned at each level.</p></div></header>
+    <div class="awards">${list}</div>`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Levels and awards</title><style>
-  @page { size: 215.9mm 279.4mm; margin: 0; }
+  @page { size: ${twoUp ? '279.4mm 215.9mm' : `${W}mm ${H}mm`}; margin: 0; }
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; background: #fff; color: #1c1917; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .sheet { box-sizing: border-box; width: 215.9mm; height: 279.4mm; padding: 16mm 17mm 14mm; break-after: page; page-break-after: always; overflow: hidden; }
+  .sheet { display: flex; width: ${twoUp ? 279.4 : W}mm; height: ${H}mm; break-after: page; page-break-after: always; overflow: hidden; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .cell { position: relative; width: ${W}mm; height: ${H}mm; overflow: hidden; }
+  .pg { position: absolute; left: ${left}mm; top: ${top}mm; box-sizing: border-box; width: 215.9mm; height: 279.4mm; padding: 16mm 17mm 14mm;
+    transform: scale(${k.toFixed(4)}); transform-origin: 0 0; }
   header { display: flex; align-items: center; gap: 6mm; margin-bottom: 7mm; }
   header img { width: 38mm; }
   header h1 { margin: 0; font: 600 26pt/1.05 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
@@ -66,13 +84,7 @@ export function renderLevelsSheet({ awards, people = [], logo = null }) {
   @media screen { html, body { background: #e9e6e0; } body { padding: 10mm; display: flex; flex-direction: column; align-items: center; gap: 8mm; }
     .sheet { background: #fff; box-shadow: 0 2mm 6mm rgba(0,0,0,.18); } }
   </style></head><body>
-  <div class="sheet">
-    <header>${logo ? `<img src="${esc(logo)}" alt="Curiosity Untamed">` : ''}<div><h1>Badge levels</h1><p>Each level has its own colour and animal. Badges are earned at the level you are working at.</p></div></header>
-    ${levels}
-  </div>
-  <div class="sheet">
-    <header><div><h1>Awards</h1><p>Bigger goals that bring badges together, earned at each level.</p></div></header>
-    <div class="awards">${list}</div>
-  </div>
+  ${[front, back].map((pg) => `<div class="sheet">${`<div class="cell"><div class="pg">${pg}</div></div>`.repeat(twoUp ? 2 : 1)}</div>`).join('\n')}
   </body></html>`;
 }
+

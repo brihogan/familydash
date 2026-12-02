@@ -182,10 +182,11 @@ export default function PrintPage() {
     } catch (e) { say(e, 'Could not make the covers.'); } finally { setBusy(''); }
   };
 
+  const [levelsPaper, setLevelsPaper] = useState('letter');
   const makeLevels = async () => {
     setBusy('levels'); setError('');
     try {
-      const r = await printApi.create({ kind: 'levels' });
+      const r = await printApi.create({ kind: 'levels', options: { paper: levelsPaper } });
       navigate(`/print/report/${r.id}`);
     } catch (e) { say(e, 'Could not make the levels sheet.'); } finally { setBusy(''); }
   };
@@ -316,10 +317,19 @@ export default function PrintPage() {
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
           One sheet, both sides. The front shows each level’s colour, animal and ages, and who in the family is at it. The back lists every award and what it’s for.
         </p>
-        <button onClick={makeLevels} disabled={busy === 'levels'} className={primary}>
-          <FontAwesomeIcon icon={faPrint} className="mr-2" />
-          {busy === 'levels' ? 'Laying it out…' : 'Print the levels sheet'}
-        </button>
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <span className={label}>Paper</span>
+            <Select value={levelsPaper} onChange={setLevelsPaper} options={{
+              letter: 'Letter', 'letter-2up': 'Half Letter — two to a Letter sheet, cut in half',
+              'half-letter': 'Half Letter paper', a4: 'A4', a5: 'A5',
+            }} />
+          </div>
+          <button onClick={makeLevels} disabled={busy === 'levels'} className={primary}>
+            <FontAwesomeIcon icon={faPrint} className="mr-2" />
+            {busy === 'levels' ? 'Laying it out…' : 'Print the levels sheet'}
+          </button>
+        </div>
       </section>
 
       {/* ── one person's badges and awards ── */}

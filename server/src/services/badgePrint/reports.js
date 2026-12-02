@@ -15,7 +15,7 @@ import { loadLibrary, buildPacks } from './packs.js';
 import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
 import { classifyMissing } from './stepModes.js';
 import { cleanFlavor, ensureFlavor, withFlavor } from './guideFlavor.js';
-import { renderLevelsSheet } from './levelsSheet.js';
+import { renderLevelsSheet, LEVEL_PAPERS } from './levelsSheet.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
@@ -302,13 +302,16 @@ export function levelsSheetAwards(db, imgSrc = imageResolver()) {
     .map((a) => ({ name: a.name, description: a.description || '', img: imgSrc(a) }));
 }
 
-export function createLevelsReport(db, { familyId, createdBy }) {
+export function createLevelsReport(db, { familyId, createdBy, paper }) {
+  const p = LEVEL_PAPERS[paper] ? paper : 'letter';
   const people = db.prepare(`SELECT name, avatar_emoji, avatar_color, badge_level FROM users WHERE family_id = ? AND is_active = 1 ORDER BY name`).all(familyId);
-  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO });
+  const html = renderLevelsSheet({ awards: levelsSheetAwards(db), people, logo: LOGO, paper: p });
   return insert(db, {
     family_id: familyId, created_by: createdBy, subject_user_id: null, kind: 'levels', title: 'Levels and awards',
-    options: JSON.stringify({ paper: 'letter' }), status: 'ready', progress_total: 0, html,
-    notes: JSON.stringify(['One sheet of Letter, printed on both sides: the levels on the front, the awards on the back.']),
+    options: JSON.stringify({ paper: p }), status: 'ready', progress_total: 0, html,
+    notes: JSON.stringify([p === 'letter-2up'
+      ? 'Two copies on one sheet of Letter, printed on both sides, to cut in half: the levels on the front, the awards on the back.'
+      : 'One sheet, printed on both sides: the levels on the front, the awards on the back.']),
     finished_at: new Date().toISOString(),
   });
 }
