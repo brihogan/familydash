@@ -34,7 +34,7 @@ const areaCover = (area) => {
 
 export const PAPERS = ['a5', 'half-letter', 'letter', 'a4', 'letter-2up'];
 export const STYLES = ['plain', 'comic', 'textbook', 'scientific'];
-export const GUIDES = ['none', 'kitten', 'doodle', 'bunny'];
+export const GUIDES = ['none', 'kitten', 'doodle', 'bunny', 'turtle'];
 export const TEACHING_LIMIT = Number(process.env.TEACHING_MAX_PER_REPORT || 60);
 // Roughly what one written requirement costs on the default model; shown to the
 // parent before they start, never billed from.
@@ -114,7 +114,7 @@ function renderPack(db, person, o, built) {
     subtitle: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
     style: opts.includeTeaching ? opts.style : 'plain',
     guide: opts.includeTeaching && opts.guide !== 'none' ? opts.guide : '',
-    'guide-name': opts.guideName || ({ kitten: 'Pip', doodle: 'Gus', bunny: 'Clover' }[opts.guide] || ''),
+    'guide-name': opts.guideName || ({ kitten: 'Pip', doodle: 'Gus', bunny: 'Clover', turtle: 'Pebble' }[opts.guide] || ''),
   }, { lib, imgSrc: imageResolver(), packs: built.packs, callouts: built.callouts, teachLookup, logo: LOGO });
 }
 

@@ -18,7 +18,7 @@ import { tierForLevel } from '../../constants/aiTiers.js';
 
 const MODEL = process.env.GUIDE_FLAVOR_MODEL || 'claude-haiku-4-5-20251001';
 const POSES = ['wave', 'point', 'shrug', 'hold', 'peek'];
-const GUIDE_KIND = { kitten: 'a friendly kitten', doodle: 'a notebook-doodle kid', bunny: 'a bunny' };
+const GUIDE_KIND = { kitten: 'a friendly kitten', doodle: 'a notebook-doodle kid', bunny: 'a bunny', turtle: 'a goofy, cute turtle' };
 
 export const cleanFlavor = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 200);
 const flavorHash = (guide, flavor) => createHash('sha1').update(`${guide}\n${flavor.toLowerCase()}`).digest('hex').slice(0, 20);

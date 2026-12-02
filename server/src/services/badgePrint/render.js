@@ -87,7 +87,7 @@ export function renderHandbook(opts = {}, data = {}) {
     PICKS.set(key.trim(), new Set((nums || '').split(',').map((n) => Number(n.trim())).filter(Boolean)));
   }
   const STYLE     = arg('style', 'plain');  // plain | comic | textbook | scientific
-  const GUIDE     = arg('guide', '');       // a character who does the talking: kitten | doodle | bunny
+  const GUIDE     = arg('guide', '');       // a character who does the talking: kitten | doodle | bunny | turtle
   const GUIDE_NAME = arg('guide-name', 'your helper');
   const VOICE     = arg('voice', '');       // tier+tone; part of the cache key, not the layout
 
@@ -579,7 +579,47 @@ export function renderHandbook(opts = {}, data = {}) {
     peek: { vb: '0 -34 100 118', svg: BUNNY.head + paw(32, 72) + paw(68, 72)
       + `<path d='M6,78 L94,78' stroke='#7a6a58' stroke-width='2.6' stroke-linecap='round'/>` },
   };
-  const GUIDE_ART = { kitten: () => KITTEN_POSE, doodle: () => DOODLE_POSE, bunny: () => BUNNY_POSE };
+  // Turtle: a goofy, cute one. Big round head, sleepy half-lidded eyes that
+  // don't quite look the same way, a wide grin; a shell behind a creamy belly
+  // plate, stubby legs. Same soft style as the kitten and bunny.
+  const TO = `stroke='#4f6b3a' stroke-width='2' stroke-linejoin='round'`;
+  const TURTLE = {
+    shell: `<ellipse cx='50' cy='84' rx='31' ry='26' fill='#7a9a52' ${TO}/>`
+        + `<g fill='#5f7d3e'><path d='M22,78 l5,-4 l5,4 l-1,6 l-8,0 Z'/><path d='M68,74 l5,-4 l5,4 l1,6 l-8,1 Z'/>`
+        + `<path d='M21,94 l6,-3 l4,5 l-3,5 l-6,-2 Z'/><path d='M73,91 l6,-2 l3,6 l-5,4 l-5,-3 Z'/></g>`,
+    feet: `<ellipse cx='37' cy='107' rx='8.5' ry='5' fill='#a7d48f' ${TO}/><ellipse cx='63' cy='107' rx='8.5' ry='5' fill='#a7d48f' ${TO}/>`
+        + `<path d='M32,108 l0,2 M36,109 l0,2 M58,109 l0,2 M62,109 l0,2' stroke='#4f6b3a' stroke-width='1.2' stroke-linecap='round'/>`,
+    belly: `<ellipse cx='50' cy='86' rx='20' ry='21' fill='#f3e6a6' ${TO}/>`
+        + `<path d='M32,80 Q50,84 68,80 M31,92 Q50,96 69,92 M50,66 L50,106' fill='none' stroke='#cdbb72' stroke-width='1.4' stroke-linecap='round'/>`,
+    head: `<ellipse cx='50' cy='41' rx='27' ry='24' fill='#a7d48f' ${TO}/>`
+        + `<ellipse cx='30' cy='51' rx='5' ry='3.2' fill='#f4b8b0' opacity='.75'/><ellipse cx='70' cy='51' rx='5' ry='3.2' fill='#f4b8b0' opacity='.75'/>`
+        // big eyes, half-lidded, pupils a little off from each other
+        + `<circle cx='38.5' cy='38' r='8.2' fill='#fff' ${TO}/><circle cx='61.5' cy='38' r='8.2' fill='#fff' ${TO}/>`
+        + `<circle cx='39.8' cy='40.6' r='3.6' fill='#2f2b28'/><circle cx='63.4' cy='39.6' r='3.6' fill='#2f2b28'/>`
+        + `<circle cx='41' cy='39.4' r='1.2' fill='#fff'/><circle cx='64.6' cy='38.4' r='1.2' fill='#fff'/>`
+        + `<path d='M30.3,37 A8.2,8.2 0 0 1 46.7,37 Z' fill='#93c27a' ${TO}/><path d='M53.3,36 A8.2,8.2 0 0 1 69.7,36 Z' fill='#93c27a' ${TO}/>`
+        + `<circle cx='47' cy='47' r='.9' fill='#4f6b3a'/><circle cx='53' cy='47' r='.9' fill='#4f6b3a'/>`
+        // a wide, goofy grin with the tip of a tongue
+        + `<path d='M36,52 Q50,64 64,52' fill='#fff' ${TO}/>`
+        + `<path d='M47,58.6 Q51,62.4 55,58' fill='#f08f8f' stroke='#4f6b3a' stroke-width='1.2'/>`,
+  };
+  const tArm = (d) => `<path d='${d}' fill='none' stroke='#4f6b3a' stroke-width='10.5' stroke-linecap='round'/>`
+    + `<path d='${d}' fill='none' stroke='#a7d48f' stroke-width='7' stroke-linecap='round'/>`;
+  const tHand = (x, y) => `<circle cx='${x}' cy='${y}' r='5' fill='#a7d48f' ${TO}/>`;
+  const TURTLE_BASE = TURTLE.shell + TURTLE.feet + TURTLE.belly;
+  const TURTLE_REST = tArm('M31,74 C28,82 28,92 31,99') + tHand(32, 101);   // the other arm hangs down, hand by the foot
+  const TURTLE_POSE = {
+    point: TURTLE_BASE + TURTLE_REST + tArm('M69,74 C76,70 80,63 81,57') + tHand(82, 53) + TURTLE.head,
+    wave: TURTLE_BASE + TURTLE_REST + tArm('M69,74 C77,73 83,67 85,60') + tHand(86, 56)
+      + `<g stroke='#7a9a52' stroke-width='1.8' fill='none' stroke-linecap='round'><path d='M93,52 L97,49'/><path d='M93,59 L98,60'/></g>` + TURTLE.head,
+    shrug: TURTLE_BASE + tArm('M31,74 C24,72 19,67 17,61') + tHand(16, 57) + tArm('M69,74 C76,72 81,67 83,61') + tHand(84, 57) + TURTLE.head,
+    hold: TURTLE_BASE + `<rect x='30' y='76' width='40' height='15' rx='4' fill='#fbf7ea' ${TO}/>`
+      + `<path d='M36,81 L62,81 M36,86 L56,86' stroke='#cdbb72' stroke-width='1.4' stroke-linecap='round'/>`
+      + tHand(30, 84) + tHand(70, 84) + TURTLE.head,
+    peek: { vb: '0 0 100 84', svg: TURTLE.head + tHand(30, 70) + tHand(70, 70)
+      + `<path d='M6,76 L94,76' stroke='#4f6b3a' stroke-width='2.6' stroke-linecap='round'/>` },
+  };
+  const GUIDE_ART = { kitten: () => KITTEN_POSE, doodle: () => DOODLE_POSE, bunny: () => BUNNY_POSE, turtle: () => TURTLE_POSE };
 
   function guideArt(pose) {
     const set = (GUIDE_ART[GUIDE] || GUIDE_ART.kitten)();

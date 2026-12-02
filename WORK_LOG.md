@@ -2,6 +2,11 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-02 — A goofy turtle guide
+
+New guide: a goofy, cute turtle ("Pebble"): sleepy half-lidded eyes, wide grin,
+shell behind a cream belly plate; five poses.
+
 ### 2026-12-02 — Things to make and do, places to go (Shared page)
 
 At the bottom of /tasks/shared: the family's Action and Visit badge steps still

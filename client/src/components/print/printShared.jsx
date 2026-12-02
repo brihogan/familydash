@@ -12,10 +12,10 @@ import { BADGE_LEVELS } from '../../constants/badgeLevels.js';
 // 'letter-2up' is two half-Letter pages side by side on a landscape Letter sheet, to cut down the middle.
 export const PAPER = { a5: 'A5', 'letter-2up': 'Letter, two-up (cut in half)', 'half-letter': 'Half Letter', letter: 'Letter', a4: 'A4' };
 export const TONE = { plain: 'Straightforward', funny: 'Friendly, sometimes funny', dry: 'Dry and a bit sarcastic' };
-export const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid', bunny: 'A bunny' };
-export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus', bunny: 'Clover' };
+export const GUIDE = { none: 'No guide', kitten: 'A kitten', doodle: 'A notebook-doodle kid', bunny: 'A bunny', turtle: 'A goofy turtle' };
+export const GUIDE_DEFAULT_NAME = { kitten: 'Pip', doodle: 'Gus', bunny: 'Clover', turtle: 'Pebble' };
 // Examples shown in the empty "what the guide is like" box.
-export const FLAVOR_HINT = { kitten: 'e.g. purrs a lot, loves naps', doodle: 'e.g. makes terrible puns', bunny: "e.g. says “what's up, doc?” now and then, extra sweet" };
+export const FLAVOR_HINT = { kitten: 'e.g. purrs a lot, loves naps', doodle: 'e.g. makes terrible puns', bunny: "e.g. says “what's up, doc?” now and then, extra sweet", turtle: 'e.g. slow and dreamy, loves a good nap' };
 
 /** What the guide should be like, in the family's words: rewrites only its speech bubbles. */
 export function GuideFlavorField({ prefs, setPref }) {
