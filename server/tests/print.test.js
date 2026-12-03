@@ -753,7 +753,9 @@ describe('binder covers', () => {
     expect(html2).toContain('@page { size: 279.4mm 215.9mm; margin: 0; }');    // landscape Letter
     expect(html2).toContain('width: 177.8mm; height: 215.9mm');               // the cover: 7 × 8.5 in
     expect(html2.match(/<div class="sheet">/g)).toHaveLength(3);            // one to a sheet, one cut each
-    expect(html2.match(/<div class="cut">/g)).toHaveLength(3);
+    expect(html2.match(/<div class="cut">/g)).toHaveLength(3);             // the cover's cut at 7 in
+    expect(html2.match(/<section class="sp">/g)).toHaveLength(3);           // and a spine beside each
+    expect(html2).toContain('width: 28.575mm; height: 215.9mm');            // 1⅛ × 8½ in
     expect(two.body.notes[0]).toBe('3 covers on 3 sheets of Letter.');
 
     // a kid prints only their own

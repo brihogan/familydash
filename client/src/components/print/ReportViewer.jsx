@@ -1,10 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faPrint } from '@fortawesome/free-solid-svg-icons';
+import {
+  faPrint, faCircleInfo, faEllipsis, faCommentDots, faWandMagicSparkles, faArrowsRotate, faLayerGroup,
+} from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../../api/print.api.js';
 import { paginateSheets } from '../../utils/paginateSheets.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import PageComments from './PageComments.jsx';
+import { usePageComments, CommentList, CommentBox } from './PageComments.jsx';
+
+/** A small panel that opens under its button and closes on a click elsewhere. */
+function Popover({ open, onClose, children, className = '' }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (e) => { if (ref.current && !ref.current.parentNode.contains(e.target)) onClose(); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div ref={ref} className={`absolute right-0 top-full mt-1 z-40 rounded-xl shadow-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 ${className}`}>
+      {children}
+    </div>
+  );
+}
 
 // Some printers (or print settings) print a job in reverse page order. A
 // booklet's cover sheet has to come out first, on the card put on top of the
@@ -146,33 +165,60 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
     ? 'The pages go to the printer last-first, for a printer that prints in reverse order, so card on top of the paper still becomes the cover and the stack comes out ready to fold.'
     : 'The cover sheet goes to the printer first, so card on top of the paper becomes the cover.';
 
+  const cm = usePageComments({ reportId: id, frame, ready: laidOut, onRewrite: followRewrite, enabled: canComment });
+  const [info, setInfo] = useState(false);
+  const [more, setMore] = useState(false);
+  const notes = report?.notes || [];
+  const warn = notes.length > 0 || (packBooklet && booklets.some((b) => b.sheets > TOO_THICK)) || (booklet && !several && sheets > TOO_THICK);
+  // The report's own buttons: along the title on a wide screen, under "…" on a narrow one.
+  const actions = [
+    html && anyBooklet && { key: 'cover', icon: faLayerGroup, label: coverLast ? 'Cover prints last' : 'Cover prints first',
+      title: 'Which end of the stack the cover sheet prints at. If the card comes out with the middle pages on it, switch this.',
+      onClick: () => chooseCoverLast(!coverLast) },
+    canComment && !rewriting && { key: 'comment', icon: faCommentDots, label: cm.on ? 'Done commenting' : 'Comment',
+      title: 'Click any paragraph, drawing, photo or list item on a learning page to say what’s wrong with it', onClick: cm.toggle, active: cm.on },
+    canComment && !rewriting && { key: 'all', icon: faArrowsRotate, label: 'Rewrite all',
+      title: 'Write every learning page in this report again, with fresh lookups and pictures', onClick: () => cm.rewrite(true), disabled: cm.busy },
+    canComment && !rewriting && cm.comments.length > 0 && { key: 'rw', icon: faWandMagicSparkles, primary: true,
+      label: `Rewrite ${cm.commentedPages} with comments`, title: 'Rewrite the pages you commented on, using your comments',
+      onClick: () => cm.rewrite(false), disabled: cm.busy },
+  ].filter(Boolean);
+  const btn = 'px-3 py-2 rounded-lg text-sm font-medium border whitespace-nowrap disabled:opacity-40';
+  const look = (a) => (a.primary ? 'bg-brand-500 border-brand-500 text-white hover:bg-brand-600'
+    : a.active ? 'bg-amber-500 border-amber-500 text-white'
+    : 'border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700');
+
   return (
     <div className={`flex flex-col w-full ${className}`}>
-      <div className="flex items-center gap-3 mb-3">
+      <div className="flex items-center gap-2 mb-2">
         {leading}
         <h1 className="flex-1 min-w-0 truncate text-lg font-bold text-gray-900 dark:text-gray-100">
           {report?.title || 'Report'}
         </h1>
-        <button
-          onClick={print}
-          disabled={!html}
-          className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 disabled:opacity-40"
-        >
-          <FontAwesomeIcon icon={faPrint} className="mr-2" />Print
-        </button>
-      </div>
-
-      {error && <p className="text-sm text-red-500 mb-3">{error}</p>}
-
+        <div className="hidden md:flex items-center gap-1.5">
+          {actions.map((a) => (
+            <button key={a.key} type="button" onClick={a.onClick} disabled={a.disabled} title={a.title} aria-pressed={a.active} className={`${btn} ${look(a)}`}>
+              <FontAwesomeIcon icon={a.icon} className="mr-1.5" />{a.label}
+            </button>
+          ))}
+        </div>
+        {html && (
+          <div className="relative">
+            <button type="button" onClick={() => setInfo((v) => !v)} title="How to print this" aria-expanded={info}
+              className={`relative w-9 h-9 rounded-lg border border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 ${info ? 'bg-gray-100 dark:bg-gray-700' : ''}`}>
+              <FontAwesomeIcon icon={faCircleInfo} />
+              {warn && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500" />}
+            </button>
+            <Popover open={info} onClose={() => setInfo(false)} className="w-[min(28rem,calc(100vw-2rem))] p-3 space-y-3 max-h-[70vh] overflow-y-auto">
       {html && covers && (
-        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        <p className="text-xs text-gray-500 dark:text-gray-400">
           In the print dialog choose paper size <b>{levels && !twoUp ? paper : 'Letter'}</b>, margins <b>None</b>, and turn on <b>Background graphics</b>.
           {report?.kind === 'covers'
             ? (report?.options?.paper === 'letter'
               ? <> Each cover is a full sheet, to slip into the clear front of a binder.</>
               : twoUp   // covers made before the 7 in size
               ? <> It prints <b>landscape</b>, two covers to a sheet: cut down the middle, then slip each into the front of a half-size binder.</>
-              : <> It prints <b>landscape</b>, one cover to a sheet at the left: cut down the dashed line, 7 in from the left edge, for a 7 × 8.5 in cover.</>)
+              : <> It prints <b>landscape</b>, one person to a sheet: cut down the dashed line 7 in from the left edge for the 7 × 8.5 in cover, then down the next line at 8⅛ in for the 1⅛ × 8.5 in spine insert.</>)
             : levels
             ? (twoUp
               ? <> It prints <b>landscape</b>, two copies to a sheet: print <b>two-sided</b> (flip on the short edge), then cut down the middle.</>
@@ -180,9 +226,8 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
             : null}
         </p>
       )}
-
       {html && !covers && (
-        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        <p className="text-xs text-gray-500 dark:text-gray-400">
           In the print dialog choose paper size <b>{paper}</b>, margins <b>{duplex || paged ? 'None' : 'Default'}</b>, and turn on{' '}
           <b>Background graphics</b>{duplex && !twoUp ? <>. Print <b>two-sided</b> — the pages are laid out for binding.</> : '.'}
           {twoUp && !duplex && !sheetsBothSides && !packBooklet && <> It prints <b>landscape</b>, two pages to a sheet: cut down the middle, and the left half comes before the right.</>}
@@ -199,41 +244,53 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
           {booklet && !several && sheets > TOO_THICK && <span className="text-amber-700 dark:text-amber-400"> That is too thick to fold and staple as one booklet. Make one per Area, or make it again without “Fold into a booklet”.</span>}
         </p>
       )}
-
-      {html && anyBooklet && (
-        <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-gray-600 dark:text-gray-300">
-          <span>Cover sheet prints</span>
-          <div className="inline-flex rounded-lg border border-gray-200 dark:border-gray-600 p-0.5" role="radiogroup" aria-label="Cover sheet prints">
-            {[[false, 'First'], [true, 'Last']].map(([v, name]) => (
-              <button key={name} type="button" role="radio" aria-checked={coverLast === v} onClick={() => chooseCoverLast(v)}
-                className={`px-2.5 py-0.5 rounded-md ${coverLast === v ? 'bg-brand-500 text-white' : 'hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <span className="text-gray-400">If the card comes out with the middle pages on it, switch this.</span>
-        </div>
-      )}
-
       {packBooklet && booklets.length > 1 && (
         <ul className="mb-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 space-y-1">
           {booklets.map((b, i) => <li key={i}>{b.name}: {b.sheets} sheet{b.sheets === 1 ? '' : 's'}</li>)}
         </ul>
       )}
-
-      {rewriting ? (
-        <p className="mb-3 p-3 rounded-xl bg-brand-50 dark:bg-brand-900/20 text-sm text-brand-700 dark:text-brand-300">
-          Rewriting the pages you commented on{rewriting.total ? ` — ${rewriting.done} of ${rewriting.total}` : ''}… Each one is looked up again and checked, so it takes a minute or two a page. You can leave and come back.
-        </p>
-      ) : canComment && (
-        <PageComments key={version} reportId={id} frame={frame} ready={laidOut} onRewrite={followRewrite} />
-      )}
-
-      {(report?.notes || []).length > 0 && html && (
+      {notes.length > 0 && (
         <ul className="mb-3 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-300 space-y-1">
           {report.notes.map((n, i) => <li key={i}>{n}</li>)}
         </ul>
       )}
+            </Popover>
+          </div>
+        )}
+        {actions.length > 0 && (
+          <div className="relative md:hidden">
+            <button type="button" onClick={() => setMore((v) => !v)} title="More" aria-expanded={more}
+              className="w-9 h-9 rounded-lg border border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
+              <FontAwesomeIcon icon={faEllipsis} />
+            </button>
+            <Popover open={more} onClose={() => setMore(false)} className="w-60 py-1">
+              {actions.map((a) => (
+                <button key={a.key} type="button" disabled={a.disabled} onClick={() => { setMore(false); a.onClick(); }}
+                  className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 ${a.active ? 'text-amber-600 font-semibold' : a.primary ? 'text-brand-600 font-semibold' : 'text-gray-700 dark:text-gray-200'}`}>
+                  <FontAwesomeIcon icon={a.icon} className="mr-2 w-4" />{a.label}
+                </button>
+              ))}
+            </Popover>
+          </div>
+        )}
+        <button
+          onClick={print}
+          disabled={!html}
+          className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold hover:bg-brand-600 disabled:opacity-40 whitespace-nowrap"
+        >
+          <FontAwesomeIcon icon={faPrint} className="mr-2" />Print
+        </button>
+      </div>
+
+      {error && <p className="text-sm text-red-500 mb-2">{error}</p>}
+      {rewriting && (
+        <p className="mb-2 px-3 py-2 rounded-xl bg-brand-50 dark:bg-brand-900/20 text-sm text-brand-700 dark:text-brand-300">
+          Rewriting learning pages{rewriting.total ? ` — ${rewriting.done} of ${rewriting.total}` : ''}… Each one is looked up again and checked, so it takes a minute or two a page. You can leave and come back.
+        </p>
+      )}
+      {cm.on && <p className="mb-2 text-xs text-amber-700 dark:text-amber-400">Click any paragraph, drawing, photo or list item on a learning page to say what’s wrong with it.</p>}
+      {canComment && !rewriting && <CommentList c={cm} />}
+      <CommentBox c={cm} />
 
       {html ? (
         <iframe

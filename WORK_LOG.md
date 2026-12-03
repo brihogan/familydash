@@ -2,6 +2,16 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Binder spine inserts; report viewer toolbar
+
+- Half-letter binder covers now carry a 1⅛ × 8½ in spine insert beside each
+  cover (avatar, name running down, level pill); cuts at 7 in and 8⅛ in.
+- Report viewer: one row of buttons along the title (cover order, Comment,
+  Rewrite all, Rewrite with comments), print instructions and notes behind an
+  ⓘ button (dot when there's a note), a "…" menu on narrow screens. Comments
+  are a hook (usePageComments). Fixed "Rewrite all" counting every copy of a
+  page in a laid-out booklet (72 for 6), and markers now go on every copy.
+
 ### 2026-12-03 — More Commons photos; rewrite all learning pages
 
 - Prompt: before any picture the writer must search Commons (twice if the first
