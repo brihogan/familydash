@@ -1258,7 +1258,7 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
   return (
     <div
       onClick={canClick && !showInput ? handleClick : undefined}
-      className={`flex items-center gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 ${canClick && !showInput ? 'cursor-pointer active:bg-gray-50 dark:active:bg-gray-700/50' : ''}`}
+      className={`flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 ${canClick && !showInput ? 'cursor-pointer active:bg-gray-50 dark:active:bg-gray-700/50' : ''}`}
       style={cardStyle}
     >
       {/* Checkbox + burst container */}
@@ -1351,6 +1351,10 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
         )}
       </div>
 
+      {/* Everything after the title: on a phone it drops to a line of its own,
+          under the title, so the title has the full width; wider, it stays on
+          the row. (Empty → takes no line.) */}
+      <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto pl-9 sm:pl-0 flex-shrink-0 empty:hidden">
       {/* What kind of step: Learn, Action, Visit, Share, Earn */}
       <StepTypePill mode={step.kind} text={step.description || step.name} className="self-center" />
       {/* Step image (list view — small thumbnail on right) */}
@@ -1512,6 +1516,7 @@ function StepItem({ step, onToggle, onSaveNotes, disabled, onPreviewBadge, onFin
           <FontAwesomeIcon icon={faExpand} className="text-xs" />
         </button>
       )}
+      </div>
       {lightbox && <StepDetailModal step={step} onClose={() => setLightbox(false)} />}
       {focusOpen && (
         <StepFocusModal
@@ -1734,7 +1739,7 @@ function CompletedStepItem({ step, taskSet, onUndo, canUndo, disabled }) {
   const rowClickable = isBadgeStep || !!step.description;
   return (
     <div
-      className={`flex items-center gap-3 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800/50 rounded-xl ${rowClickable ? 'cursor-pointer' : ''}`}
+      className={`flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 p-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800/50 rounded-xl ${rowClickable ? 'cursor-pointer' : ''}`}
       style={{ animation: 'chore-enter 350ms ease-out both' }}
       onClick={rowClickable ? (() => { if (isBadgeStep) setFocusOpen(true); else setLightbox(true); }) : undefined}
     >
@@ -1749,6 +1754,8 @@ function CompletedStepItem({ step, taskSet, onUndo, canUndo, disabled }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 italic">{step._inputResponse}</p>
         )}
       </div>
+      {/* After the title: its own line on a phone (see StepItem). */}
+      <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto pl-8 sm:pl-0 flex-shrink-0 empty:hidden">
       <StepTypePill mode={step.kind} text={step.description || step.name} className="self-center" />
       {step.image && (
         <img
@@ -1783,6 +1790,7 @@ function CompletedStepItem({ step, taskSet, onUndo, canUndo, disabled }) {
           <FontAwesomeIcon icon={faStickyNote} className="text-[10px]" />
         </button>
       ))}
+      </div>
       {lightbox && <StepDetailModal step={step} onClose={() => setLightbox(false)} />}
       {focusOpen && (
         <StepFocusModal

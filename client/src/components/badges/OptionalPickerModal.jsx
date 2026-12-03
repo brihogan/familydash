@@ -84,10 +84,12 @@ export default function OptionalPickerModal({
                       onClick={() => { if (!inert) onRemove({ stepId: st.id }); }}
                       onKeyDown={(e) => { if (!inert && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRemove({ stepId: st.id }); } }}
                       title={hasProgress ? 'Already started — locked.' : 'Untick to free this pick'}
-                      className={`w-full text-left flex gap-3 p-3 rounded-lg border-2 bg-green-50 dark:bg-green-900/20 border-green-400 dark:border-green-600 ${inert ? 'opacity-80 cursor-default' : 'cursor-pointer hover:bg-green-100 dark:hover:bg-green-900/30'}`}>
+                      className={`w-full text-left flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-2 p-3 rounded-lg border-2 bg-green-50 dark:bg-green-900/20 border-green-400 dark:border-green-600 ${inert ? 'opacity-80 cursor-default' : 'cursor-pointer hover:bg-green-100 dark:hover:bg-green-900/30'}`}>
                       <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs bg-green-500 text-white">✓</span>
                       <span className="flex-1 min-w-0 text-sm leading-snug text-gray-500 dark:text-gray-400">{st.name}</span>
-                      <StepTypePill mode={st.kind} text={st.description || st.name} className="self-start mt-0.5" />
+                      <div className="flex items-center w-full sm:w-auto pl-8 sm:pl-0 shrink-0 sm:self-start sm:mt-0.5 empty:hidden">
+                        <StepTypePill mode={st.kind} text={st.description || st.name} />
+                      </div>
                     </div>
                   );
                 })}
@@ -126,7 +128,7 @@ export default function OptionalPickerModal({
                   aria-disabled={inert}
                   onClick={() => { if (!inert) onClick(); }}
                   onKeyDown={(e) => { if (!inert && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }}
-                  className={`w-full text-left flex gap-3 p-3 rounded-lg border-2 transition-colors ${
+                  className={`w-full text-left flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-2 p-3 rounded-lg border-2 transition-colors ${
                     isDone
                       ? 'bg-green-50 dark:bg-green-900/20 border-green-500 dark:border-green-600 opacity-80'
                       : isSelected
@@ -185,7 +187,9 @@ export default function OptionalPickerModal({
                       </div>
                     )}
                   </div>
-                  <StepTypePill mode={opt.ai_mode} text={opt.text} className="self-start mt-0.5" />
+                  {/* After the title: its own line on a phone, so the title has the full width. */}
+                  <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto pl-8 sm:pl-0 shrink-0 sm:self-start sm:mt-0.5 empty:hidden">
+                  <StepTypePill mode={opt.ai_mode} text={opt.text} />
                   {/* Co-assignees — other family members doing this optional who
                       haven't finished it, so the kid can choose to team up. */}
                   {coAssignees[opt.id]?.length > 0 && (
@@ -207,6 +211,7 @@ export default function OptionalPickerModal({
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })}

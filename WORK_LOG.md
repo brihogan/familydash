@@ -2,6 +2,13 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Badge task rows: full-width titles on phones
+
+On a badge page (open and finished steps) and in the optional picker, the
+step-type pill, co-assignee avatars, linked-badge controls, notes and
+full-screen buttons drop to their own line under the title below 640px, so the
+title uses the full width; wider screens keep one row.
+
 ### 2026-12-03 — No cut label on the spine
 
 The "✂ 7 in" label printed on the spine insert; removed. The dashed 7 in line
