@@ -1505,4 +1505,10 @@ export function runMigrations(db) {
   // kid (routes/badgeOrders.js). NULL = earned but still to order.
   try { db.exec(`ALTER TABLE task_assignments ADD COLUMN badge_ordered_at TEXT`); } catch (_) {}
 
+  // v106: each badge's product page in the Curiosity Untamed shop, matched from
+  // the shop's own product list (services/shopLinks.js), and a small key/value
+  // table for app-wide settings such as when that was last done.
+  try { db.exec(`ALTER TABLE badges ADD COLUMN shop_url TEXT`); } catch (_) {}
+  db.exec(`CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)`);
+
 }

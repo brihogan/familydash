@@ -13,6 +13,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import db from '../db/db.js';
 import { authenticate } from '../middleware/auth.js';
+import { shopUrlFor } from '../services/shopLinks.js';
 
 const router = Router();
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -24,7 +25,7 @@ export function earnedBadges(db, familyId) {
     SELECT * FROM (
       SELECT ta.user_id, u.name AS user_name, u.avatar_emoji, u.avatar_color,
         ts.id AS task_set_id, ts.name, ts.emoji, ts.badge_id, ts.badge_level,
-        b.image_file, COALESCE(b.is_award, 0) AS is_award, b.source_url, ta.badge_ordered_at,
+        b.image_file, COALESCE(b.is_award, 0) AS is_award, b.source_url, b.shop_url, b.name AS badge_name, ta.badge_ordered_at,
         (SELECT COALESCE(SUM(repeat_count), 0) FROM task_steps WHERE task_set_id = ts.id AND is_active = 1)
           + MAX(0, COALESCE(CAST(json_extract(b.level_opt_counts, '$.' || ts.badge_level) AS INTEGER), 0)
                 - (SELECT (COUNT(DISTINCT badge_opt_req_id) + COUNT(*) - COUNT(badge_opt_req_id))
@@ -55,6 +56,7 @@ router.get('/', authenticate, (req, res, next) => {
       kids.get(r.user_id).badges.push({
         taskSetId: r.task_set_id, name: r.name, emoji: r.emoji, badgeId: r.badge_id, level: r.badge_level,
         imageFile: r.image_file, isAward: !!r.is_award, sourceUrl: r.source_url, earnedAt: r.earned_at,
+        shopUrl: shopUrlFor({ shop_url: r.shop_url, name: r.badge_name }), shopExact: !!r.shop_url,
       });
     }
     res.json({ kids: [...kids.values()], ordered: rows.filter((x) => x.badge_ordered_at).length });

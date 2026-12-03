@@ -106,10 +106,11 @@ export default function BadgeOrdersPage() {
                           {lv ? lv.label : ''}{b.earnedAt ? `${lv ? ' · ' : ''}earned ${formatDate(b.earnedAt.slice(0, 10))}` : ''}
                         </p>
                       </div>
-                      {b.sourceUrl && (
-                        <a href={b.sourceUrl} target="_blank" rel="noreferrer" title="Its page on Curiosity Untamed"
-                          className="shrink-0 text-xs text-brand-600 dark:text-brand-400 hover:underline whitespace-nowrap">
-                          CU page <FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-[10px]" />
+                      {b.shopUrl && (
+                        <a href={b.shopUrl} target="_blank" rel="noreferrer"
+                          title={b.shopExact ? 'Its page in the Curiosity Untamed shop' : 'Search the Curiosity Untamed shop for it'}
+                          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-300 hover:bg-brand-100 dark:hover:bg-brand-900/50 whitespace-nowrap">
+                          {b.shopExact ? 'Order' : 'Find in shop'} <FontAwesomeIcon icon={faArrowUpRightFromSquare} className="text-[10px]" />
                         </a>
                       )}
                     </li>

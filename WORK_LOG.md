@@ -2,6 +2,16 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Order links to the Curiosity Untamed shop
+
+Shop product URLs don't follow the requirements pages reliably (~1 in 4 differ:
+airplane→airplanes, numeric slugs, -2 suffixes). services/shopLinks.js reads the
+shop's public store API (1,296 products) weekly and matches each badge: link
+back from the product description, then name among several, then the slug
+rule, then the name; 746 of 822 linked (v106 badges.shop_url, app_settings).
+The rest fall back to a shop search for the name. Badges to order: "Order" /
+"Find in shop" buttons.
+
 ### 2026-12-03 — Badges to order; badge prints open as soon as they're ready
 
 - v105 task_assignments.badge_ordered_at. /tasks/to-order (BadgeOrdersPage,

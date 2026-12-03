@@ -4,6 +4,8 @@ import app from './src/app.js';
 import { setupTerminalWs } from './src/services/wsService.js';
 import { setupMultiplayerWs, isValidMultiplayerOrigin } from './src/services/multiplayerWs.js';
 import { startTrmnlScheduler } from './src/services/trmnlService.js';
+import db from './src/db/db.js';
+import { refreshShopLinksIfStale } from './src/services/shopLinks.js';
 
 const PORT = process.env.PORT || 3001;
 const server = createServer(app);
@@ -41,6 +43,9 @@ server.on('upgrade', (request, socket, head) => {
 // Keep TRMNL's copy of the data current without waiting for a parent to open
 // the Dashboard — the panel is on a wall, nobody is loading a page for it.
 startTrmnlScheduler();
+// Badge links to the Curiosity Untamed shop: read the shop when they're over a week old.
+refreshShopLinksIfStale(db);
+setInterval(() => refreshShopLinksIfStale(db), 24 * 3600 * 1000).unref();
 
 server.listen(PORT, () => {
   console.log(`Family Dashboard server running on port ${PORT}`);
