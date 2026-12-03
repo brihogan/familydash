@@ -390,9 +390,9 @@ export function renderCovers(people, paper, logo = LOGO) {
   .top { position: absolute; left: 0; right: 0; top: ${(30 * s).toFixed(1)}mm; display: flex; flex-direction: column; align-items: center; gap: ${(7 * s).toFixed(1)}mm; }
   .who { position: absolute; left: 14mm; right: 14mm; bottom: ${(42 * s).toFixed(1)}mm; display: flex; align-items: center; justify-content: center; gap: ${(5 * s).toFixed(1)}mm; }
   .cut { position: absolute; left: ${W}mm; top: 0; bottom: 0; border-left: 0.25mm dashed #a8a29e; }
-  .cut::after { content: "✂ 7 in"; position: absolute; top: 3mm; left: 1mm; font: 7pt ui-sans-serif, system-ui, sans-serif; color: #a8a29e; white-space: nowrap; }
   .cut.c2 { left: ${W + 28.575}mm; }
-  .cut.c2::after { content: "✂ 8⅛ in — spine"; }
+  /* labelled only outside the spine, which keeps everything printed on it */
+  .cut.c2::after { content: "✂ 8⅛ in — spine"; position: absolute; top: 3mm; left: 1mm; font: 7pt ui-sans-serif, system-ui, sans-serif; color: #a8a29e; white-space: nowrap; }
   .sp { position: absolute; left: ${W}mm; top: 0; width: 28.575mm; height: ${H}mm; box-sizing: border-box; padding: 10mm 0 12mm;
     display: flex; flex-direction: column; align-items: center; gap: 6mm; overflow: hidden; }
   .slogo { flex: none; position: relative; width: 24mm; height: 44mm; }

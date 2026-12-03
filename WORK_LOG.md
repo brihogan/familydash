@@ -2,6 +2,11 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — No cut label on the spine
+
+The "✂ 7 in" label printed on the spine insert; removed. The dashed 7 in line
+stays (it is the spine's edge); only the 8⅛ in cut, outside the spine, is labelled.
+
 ### 2026-12-03 — Binder avatar on a grey disc; logo on the spine
 
 - Cover and spine avatars: a smaller circle filled light grey, no outline.
