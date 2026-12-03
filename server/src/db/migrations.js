@@ -1501,4 +1501,8 @@ export function runMigrations(db) {
     CREATE INDEX IF NOT EXISTS idx_teaching_comments_ref ON teaching_comments (family_id, ref);
   `);
 
+  // v105: an earned badge's pin ordered from Curiosity Untamed — when, per
+  // kid (routes/badgeOrders.js). NULL = earned but still to order.
+  try { db.exec(`ALTER TABLE task_assignments ADD COLUMN badge_ordered_at TEXT`); } catch (_) {}
+
 }

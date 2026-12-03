@@ -795,3 +795,32 @@ describe('awards on paper', () => {
   });
 });
 
+
+describe('badges to order', () => {
+  it('lists earned badges not yet ordered, by kid, and takes them off once ordered', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const ts = db.prepare('SELECT ts.id FROM task_sets ts JOIN task_assignments ta ON ta.task_set_id = ts.id WHERE ts.badge_id = ? AND ta.user_id = ?').get(badge.id, kid.id).id;
+    const list = async (token = fam.parentToken) => request(app).get('/api/badge-orders').set(as(token));
+    const has = (body) => body.kids.some((k) => k.badges.some((b) => b.taskSetId === ts));
+    expect(has((await list()).body)).toBe(false);                            // not earned yet
+
+    for (const s of db.prepare('SELECT id, repeat_count FROM task_steps WHERE task_set_id = ? AND is_active = 1').all(ts)) {
+      for (let i = 1; i <= (s.repeat_count || 1); i++) {
+        db.prepare(`INSERT INTO task_step_completions (task_step_id, task_set_id, user_id, instance) VALUES (?, ?, ?, ?)`).run(s.id, ts, kid.id, i);
+      }
+    }
+    const earned = (await list()).body;
+    expect(has(earned)).toBe(true);
+    expect(earned.kids.find((k) => k.id === kid.id).badges.find((b) => b.taskSetId === ts)).toMatchObject({ badgeId: badge.id, isAward: false });
+    expect((await list(kid.token)).status).toBe(403);                         // parents only
+
+    const mark = (ordered) => request(app).post('/api/badge-orders/mark').set(as(fam.parentToken)).send({ items: [{ userId: kid.id, taskSetId: ts }], ordered });
+    expect((await mark(true)).body.changed).toBe(1);
+    expect(has((await list()).body)).toBe(false);                            // ordered: off the list
+    const shelf = (await request(app).get(`/api/users/${kid.id}/task-assignments?archived=all`).set(as(fam.parentToken))).body;
+    expect((shelf.taskSets || shelf).find((x) => x.id === ts).badge_ordered_at).toBeTruthy();   // the shelf knows
+    await mark(false);
+    expect(has((await list()).body)).toBe(true);                             // undone
+  });
+});

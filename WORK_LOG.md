@@ -2,6 +2,16 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Badges to order; badge prints open as soon as they're ready
+
+- v105 task_assignments.badge_ordered_at. /tasks/to-order (BadgeOrdersPage,
+  routes/badgeOrders.js): earned badges and awards not yet ordered from
+  Curiosity Untamed, by kid; tick to mark ordered (or all of a kid's), with undo.
+  Trophy Shelf: cart marker on badges still to order, "N to order" link, and
+  Mark ordered / Not ordered in the trophy window. Linked from the Shared page.
+- Printing from a badge: the progress chip shows the moment the options close;
+  if the report is ready within ~6 s it opens straight to print.
+
 ### 2026-12-03 — Badge task rows: full-width titles on phones
 
 On a badge page (open and finished steps) and in the optional picker, the

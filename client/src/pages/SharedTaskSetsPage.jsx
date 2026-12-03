@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faUserGroup, faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { faUserGroup, faChevronRight, faCartShopping } from '@fortawesome/free-solid-svg-icons';
+import { Link } from 'react-router-dom';
 import LoadingSkeleton from '../components/shared/LoadingSkeleton.jsx';
 import KidProfilePicker from '../components/shared/KidProfilePicker.jsx';
 import Avatar from '../components/shared/Avatar.jsx';
@@ -163,6 +164,13 @@ export default function SharedTaskSetsPage() {
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Task sets 2+ family members are doing</p>
         </div>
+        {user?.role === 'parent' && (
+          <Link to="/tasks/to-order" title="Earned badges still to order from Curiosity Untamed"
+            className="ml-auto shrink-0 inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700">
+            <FontAwesomeIcon icon={faCartShopping} className="text-amber-500" />
+            <span className="hidden sm:inline">Badges to order</span>
+          </Link>
+        )}
       </div>
 
       {kids.length > 1 && (

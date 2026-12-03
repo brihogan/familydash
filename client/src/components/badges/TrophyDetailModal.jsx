@@ -5,12 +5,25 @@ import { BADGE_LEVELS } from '../../constants/badgeLevels.js';
 import useScrollLock from '../../hooks/useScrollLock.js';
 import { formatDate } from '../../utils/formatDate.js';
 import BadgeImageLightbox from './BadgeImageLightbox.jsx';
+import { badgeOrdersApi } from '../../api/badgeOrders.api.js';
 
 /**
  * Read-only trophy view: opens when a kid taps a trophy on the shelf.
  * Shows each completed step as a bullet with its input answer (if any).
  */
-export default function TrophyDetailModal({ userId, taskSetId, onClose }) {
+export default function TrophyDetailModal({ userId, taskSetId, onClose, canOrder = false, orderedAt = null, onOrderChange }) {
+  // Whether this badge's pin has been ordered from Curiosity Untamed (parents mark it).
+  const [ordered, setOrdered] = useState(orderedAt);
+  const [ordering, setOrdering] = useState(false);
+  useEffect(() => { setOrdered(orderedAt); }, [orderedAt]);
+  const setOrder = async (on) => {
+    setOrdering(true);
+    try {
+      await badgeOrdersApi.mark([{ userId: Number(userId), taskSetId: Number(taskSetId) }], on);
+      setOrdered(on ? new Date().toISOString() : null);
+      onOrderChange?.();
+    } catch { /* leave it as it was */ } finally { setOrdering(false); }
+  };
   const [taskSet,     setTaskSet]     = useState(null);
   const [steps,       setSteps]       = useState([]);
   const [completions, setCompletions] = useState([]);
@@ -196,6 +209,23 @@ export default function TrophyDetailModal({ userId, taskSetId, onClose }) {
                 </ul>
               )}
             </div>
+            {canOrder && taskSet?.badge_id && (
+              <div className={`shrink-0 flex items-center gap-3 px-5 py-3 border-t text-sm ${ordered
+                ? 'border-gray-100 dark:border-gray-700 text-gray-500 dark:text-gray-400'
+                : 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300'}`}>
+                <span className="flex-1 min-w-0">
+                  {ordered
+                    ? <>✓ Ordered from Curiosity Untamed{ordered.length >= 10 ? ` on ${formatDate(ordered.slice(0, 10))}` : ''}</>
+                    : <>🛒 Still to order from Curiosity Untamed</>}
+                </span>
+                <button type="button" disabled={ordering} onClick={() => setOrder(!ordered)}
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40 ${ordered
+                    ? 'border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'
+                    : 'bg-amber-500 text-white hover:bg-amber-600'}`}>
+                  {ordered ? 'Not ordered' : 'Mark ordered'}
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

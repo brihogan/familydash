@@ -82,7 +82,7 @@ router.get('/:userId/task-assignments', authenticate, (req, res, next) => {
     else if (archivedParam === 'all')  archivedFilter = '';
 
     const rows = db.prepare(`
-      SELECT ts.*, ta.completion_status, ta.archived_at, ta.is_pinned,
+      SELECT ts.*, ta.completion_status, ta.archived_at, ta.is_pinned, ta.badge_ordered_at,
         b.image_file AS badge_image_file,
         b.category   AS badge_category,
         b.is_award   AS badge_is_award,

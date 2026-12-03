@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faCartShopping } from '@fortawesome/free-solid-svg-icons';
 import LoadingSkeleton from '../components/shared/LoadingSkeleton.jsx';
 import KidProfilePicker from '../components/shared/KidProfilePicker.jsx';
 import { IconDisplay } from '../components/shared/IconPicker.jsx';
@@ -34,7 +36,7 @@ export default function KidTrophiesPage() {
   const { user }   = useAuth();
   const isParent   = user?.role === 'parent';
 
-  const { trophies, streaks, savingsStreak, crownStreak, hasKingOfCrowns, loading } = useOfflineTrophies(userId);
+  const { trophies, streaks, savingsStreak, crownStreak, hasKingOfCrowns, loading, refresh } = useOfflineTrophies(userId);
   const { kids, members } = useOfflineFamily();
   const memberName = members.find((m) => m.id === parseInt(userId, 10))?.name || '';
 
@@ -69,6 +71,13 @@ export default function KidTrophiesPage() {
         }`}
         style={isRecent ? { animation: 'trophy-glow 2s ease-in-out infinite' } : undefined}
       >
+        {/* A badge whose pin still has to be ordered from Curiosity Untamed (parents see it). */}
+        {isParent && isReal && ts.badge_id && !ts.badge_ordered_at && (
+          <span className="absolute top-1 right-1 z-10 w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow"
+            title="Still to order from Curiosity Untamed">
+            <FontAwesomeIcon icon={faCartShopping} className="text-[9px]" />
+          </span>
+        )}
         {isRecent && SPARKLE_POSITIONS.map((sp, i) => (
           <span
             key={i}
@@ -179,6 +188,18 @@ export default function KidTrophiesPage() {
             </p>
           )}
         </div>
+        {isParent && (() => {
+          const toOrder = trophies.filter((t) => t.badge_id && !t.badge_ordered_at).length;
+          return (
+            <Link to="/tasks/to-order" title="Earned badges still to order from Curiosity Untamed"
+              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${toOrder
+                ? 'border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300'
+                : 'border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400'}`}>
+              <FontAwesomeIcon icon={faCartShopping} />
+              {toOrder ? `${toOrder} to order` : 'Badges to order'}
+            </Link>
+          );
+        })()}
       </div>
       {isParent && kids.length > 1 && (
         <KidProfilePicker kids={kids} currentId={userId} routePrefix="/trophies" />
@@ -320,6 +341,9 @@ export default function KidTrophiesPage() {
         <TrophyDetailModal
           userId={userId}
           taskSetId={openTrophyId}
+          canOrder={isParent}
+          orderedAt={trophies.find((t) => t.id === openTrophyId)?.badge_ordered_at || null}
+          onOrderChange={refresh}
           onClose={() => setOpenTrophyId(null)}
         />
       )}

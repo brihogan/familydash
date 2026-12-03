@@ -23,6 +23,7 @@ import SettingsChoresPage from './pages/SettingsChoresPage.jsx';
 import SettingsTasksPage from './pages/SettingsTasksPage.jsx';
 import KidTasksPage from './pages/KidTasksPage.jsx';
 import SharedTaskSetsPage from './pages/SharedTaskSetsPage.jsx';
+import BadgeOrdersPage from './pages/BadgeOrdersPage.jsx';
 import KidTrophiesPage from './pages/KidTrophiesPage.jsx';
 import WondersPage from './pages/WondersPage.jsx';
 import AiPreviewPage from './pages/AiPreviewPage.jsx';
@@ -104,6 +105,7 @@ export default function App() {
               <Route element={<ParentRoute />}>
                 {/* Static "/tasks/shared" outranks the dynamic "/tasks/:userId" above */}
                 <Route path="/tasks/shared" element={<SharedTaskSetsPage />} />
+                <Route path="/tasks/to-order" element={<BadgeOrdersPage />} />
                 <Route path="/inbox" element={<InboxPage />} />
                 <Route path="/inbox/:kidId" element={<InboxKidPage />} />
                 <Route path="/chore-history/:userId" element={<Navigate to="/dashboard" replace />} />
