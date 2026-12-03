@@ -41,3 +41,28 @@ describe('levels sheet', () => {
     expect(back).toBeLessThan(front);
   });
 });
+
+import { runTool } from '../src/services/badgePrint/teaching.js';
+describe('the learning-page writer\'s lookups', () => {
+  const src = {
+    wikiSearch: async () => [{ title: 'Orienteering map', snippet: 'A map for orienteering' }],
+    wikiRead: async (t) => (t === 'Nowhere' ? null : { title: 'Orienteering map', text: 'Colours: white is runnable forest.' }),
+    commonsSearch: async () => [
+      { file: 'File:Map.png', width: 800, height: 600, license: 'CC BY-SA 3.0', artist: 'Someone', description: 'A map', thumb: 'https://x/a.png' },
+      { file: 'File:Broken.png', width: 1, height: 1, license: 'CC0', artist: 'x', description: '', thumb: 'https://x/b.png' },
+    ],
+    fetchPicture: async (url) => { if (url.endsWith('b.png')) throw new Error('404'); return { bytes: Buffer.from('png'), type: 'image/png' }; },
+  };
+  it('remembers the articles read and shows only pictures that loaded', async () => {
+    const seen = { sources: new Set(), pictures: new Map() };
+    expect(await runTool('wikipedia_search', { query: 'map' }, seen, src)).toContain('Orienteering map: A map for orienteering');
+    expect(await runTool('wikipedia_read', { title: 'Orienteering map' }, seen, src)).toContain('white is runnable forest');
+    expect(await runTool('wikipedia_read', { title: 'Nowhere' }, seen, src)).toBe('No such article.');
+    expect([...seen.sources]).toEqual(['Orienteering map']);
+    const shown = await runTool('commons_search', { query: 'map' }, seen, src);
+    expect(shown.filter((b) => b.type === 'image')).toHaveLength(1);
+    expect([...seen.pictures.keys()]).toEqual(['File:Map.png']);              // it can only choose what it saw
+    expect(await runTool('wikipedia_search', {}, seen, { ...src, wikiSearch: async () => { throw new Error('offline'); } }))
+      .toMatch(/^That lookup failed \(offline\)/);
+  });
+});

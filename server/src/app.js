@@ -232,6 +232,8 @@ app.get('/api/uploads/badges/by-id/:id', allowBadgeCors, (req, res) => {
 });
 app.use('/api/uploads/badges', allowBadgeCors, express.static(badgeImagesDir));
 // The cover picture for each Area of Discovery's catalogue booklet (kept with the code).
+// Pictures from Wikimedia Commons chosen for learning pages (services/badgePrint/sources.js).
+app.use('/api/uploads/teaching', express.static(join(dataDir, 'uploads', 'teaching')));
 app.use('/api/uploads/areas', allowBadgeCors, express.static(join(__dirname, '..', 'assets', 'area-covers')));
 
 // Serve compiled React build in production

@@ -2,6 +2,23 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Learning pages grounded in Wikipedia, Commons photos, parent comments
+
+- The page writer has tools (sources.js): wikipedia_search, wikipedia_read and
+  commons_search (shows it freely licensed candidate pictures). It chooses a
+  real picture or a drawing; a chosen picture is copied to
+  data/uploads/teaching and printed with its credit. Articles read are printed
+  as "Checked against Wikipedia: …".
+- A second look (REVIEW in teaching.js): an experienced-practitioner pass that
+  imagines a child doing exactly what the page and drawing say; problems go
+  back to the writer once.
+- Comments (v104 teaching_comments): in the report viewer a parent clicks any
+  piece of a learning page (data-ref/data-part from render.js) and says what's
+  wrong; "Rewrite with my comments" rewrites those pages (rewriteWithComments)
+  and lays the report out again in place. Flavored guide remarks for a
+  rewritten page are dropped and redone.
+- Estimated cost per page raised to 15¢.
+
 ### 2026-12-02 — Shared page: places to go first, stacked avatars
 
 On /tasks/shared, "Places to go" now comes before "Things to make and do"; a

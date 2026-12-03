@@ -8,10 +8,22 @@
  * person printing the same requirement at the same level costs nothing, and a
  * library refresh that rewords a requirement correctly misses the cache.
  *
+ * While writing, the model can look things up on Wikipedia and look at freely
+ * licensed pictures on Wikimedia Commons (sources.js), so the facts, the
+ * techniques and the drawings rest on a source. It prints a real picture when
+ * seeing the real thing helps (a map, a plant, a tool) and draws when a picture
+ * must show a step, an arrangement or labels.
+ *
+ * A parent can mark what is wrong on a page (a paragraph, a drawing, a list
+ * item) and have it rewritten with those notes (rewriteEntry).
+ *
  * This spends the family's Anthropic key. Callers gate it (see routes/print.js).
  */
 import { createHash } from 'crypto';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import Anthropic from '@anthropic-ai/sdk';
+import { wikiSearch, wikiRead, commonsSearch, fetchPicture, keepCommonsPicture } from './sources.js';
 import { tierForLevel } from '../../constants/aiTiers.js';
 import { sanitizeSvg } from './svg.js';
 
@@ -49,7 +61,7 @@ export function getCached(db, badgeId, text, voice) {
   if (!row) return undefined;                     // undefined = never written; null/none = written, nothing to teach
   try { return sanitizeEntry(JSON.parse(row.content)); } catch { return { kind: 'none' }; }
 }
-function putCached(db, badgeId, text, voice, entry) {
+export function putCached(db, badgeId, text, voice, entry) {
   db.prepare(`
     INSERT INTO badge_teaching (badge_id, text_hash, voice, requirement, content, model)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -74,6 +86,12 @@ export function sanitizeEntry(raw) {
     })).filter((l) => l.items.length),
     figures: (Array.isArray(raw.figures) ? raw.figures : []).slice(0, 2)
       .map((f) => ({ caption: str(f?.caption, 400), svg: sanitizeSvg(f?.svg) })).filter((f) => f.svg),
+    // A real picture from Commons, kept on this server (sources.js).
+    photos: (Array.isArray(raw.photos) ? raw.photos : []).slice(0, 1)
+      .filter((f) => /^teaching\/[a-f0-9]{20}\.(jpg|png|gif|webp)$/.test(f?.src || ''))
+      .map((f) => ({ src: f.src, caption: str(f.caption, 400), credit: str(f.credit, 220) })),
+    // The Wikipedia articles it was checked against.
+    sources: (Array.isArray(raw.sources) ? raw.sources : []).map((t) => str(t, 120)).filter(Boolean).slice(0, 6),
     asides: (Array.isArray(raw.asides) ? raw.asides : []).slice(0, 2).map((a) => ({
       after: Number.isInteger(a?.after) ? a.after : 99,
       pose: POSES.includes(a?.pose) ? a.pose : 'point',
@@ -83,6 +101,8 @@ export function sanitizeEntry(raw) {
     check: str(raw.check, 240),
   };
   if (!entry.check) delete entry.check;
+  if (!entry.photos.length) delete entry.photos;
+  if (!entry.sources.length) delete entry.sources;
   if (!entry.title || (!entry.body.length && !entry.lists.length)) return { kind: 'none' };
   return entry;
 }
@@ -92,7 +112,7 @@ const SYSTEM = `You write the "learning pages" printed behind a badge worksheet 
 
 A worksheet lists requirements a learner must complete. For ONE requirement you write a short printed entry that helps them do it: explain the idea it rests on, or give them somewhere to start. It is printed on paper, in black and one accent colour, on an A5 page.
 
-Return ONE JSON object and nothing else:
+When you are done, return ONE JSON object and nothing else:
 
 {
   "kind": "learn" | "ideas" | "none",
@@ -100,7 +120,8 @@ Return ONE JSON object and nothing else:
   "title": "a plain, specific heading",
   "body": ["1 to 3 paragraphs"],
   "lists": [{ "head": "list heading", "items": [{ "name": "short label", "note": "one or two sentences" }] }],
-  "figures": [{ "caption": "what the picture shows", "svg": "<svg viewBox='0 0 460 200' ...>...</svg>" }],
+  "figures": [{ "caption": "what the drawing shows", "svg": "<svg viewBox='0 0 460 200' ...>...</svg>" }],
+  "photo": { "file": "File:… exactly as commons_search listed it", "caption": "what the picture shows and what to notice" },
   "asides": [{ "after": 0, "pose": "wave|point|shrug|hold|peek", "text": "a short remark" }],
   "check": "one question about this page"
 }
@@ -120,7 +141,14 @@ Hard rules:
 
 Length: body 60-220 words in total depending on the reader; at most 2 lists of up to 7 items; lists are optional.
 
-Figures: at most ONE, and only when a diagram genuinely explains something words cannot (a labelled part, a cycle, an arrangement, a comparison). Most entries have none.
+Sources: before you write, look the subject up. Use wikipedia_search and wikipedia_read to check the facts, words and techniques you will use, and follow what experienced people actually do as the articles describe it, not a rule of thumb. If the articles do not cover something, keep to what you are sure of. Two to four lookups are usually enough.
+
+Pictures: at most one real picture and at most one drawing, and only where they genuinely help. Decide which serves the reader better:
+- A real picture (photo, map, specimen) whenever the page is about what something looks like or how to recognise it: a map and its colours and symbols, a plant or animal, a tool and its parts, a knot, a landmark, a rock. Search Commons for these before deciding to draw. Use commons_search, LOOK at the candidates, and choose one only if it clearly and correctly shows the point, reads well printed small, and is right for a child. Give its exact file name in "photo". Never choose one you have not been shown.
+- A drawing when the picture must show a step, a direction of movement, an arrangement, a cycle or labelled parts. Base it on what you read and on real pictures you looked at, so the shapes, positions and directions are right. For any technique with a tool or a risk, the drawing must show exactly how it is safely done in practice: which hand holds what, where the edge, point or hot part faces, and which way it moves.
+- A caption says what to notice.
+
+Drawings:
 - Plain SVG only: svg, g, path, circle, ellipse, rect, line, polyline, polygon, text. No style, script, image, defs, gradients, links or filters.
 - Start with <svg viewBox='0 0 460 H' xmlns='http://www.w3.org/2000/svg'> with H between 90 and 260. No width or height on the root.
 - Use single quotes for every attribute. Text needs font-size of 9 or more and font-family='ui-sans-serif, system-ui, sans-serif'.
@@ -130,8 +158,21 @@ Check: one question printed at the end of the entry, with a few lines to write t
 
 Asides: 1 or 2 short remarks (under 45 words) spoken by a friendly guide character who is drawn beside the text. "after" is the index of the body paragraph it follows, -1 to come first, 99 to come last. Use {{name}} where the learner's name belongs and {{guide}} for the guide's own name; use {{name}} at most once per entry. The asides carry the personality; the body stays straightforward.`;
 
-function userPrompt({ badge, level, text, optional, tone }) {
+function userPrompt({ badge, level, text, optional, tone, previous, comments }) {
   const tier = tierForLevel(level);
+  const redo = previous && comments?.length
+    ? [
+      '',
+      'This page was written before, and a parent has marked what is wrong with it. Rewrite the whole entry so every point is fixed;',
+      'check each one against your sources. Keep what was not marked unless it has the same problem.',
+      'The parent\'s notes, each on the part of the page it is about:',
+      ...comments.map((c) => `- On ${c.part}${c.quote ? ` ("${c.quote.slice(0, 200)}")` : ''}: ${c.comment}`),
+      '',
+      'The page as it was:',
+      JSON.stringify({ ...previous, photos: undefined, figures: (previous.figures || []).map((f) => ({ caption: f.caption, svg: f.svg })),
+        photo: previous.photos?.[0] ? { caption: previous.photos[0].caption } : undefined }),
+    ]
+    : [];
   return [
     `Badge: ${badge.name}${badge.category ? ` (${badge.category})` : ''}`,
     badge.description ? `About the badge: ${badge.description}` : '',
@@ -139,7 +180,8 @@ function userPrompt({ badge, level, text, optional, tone }) {
     `Tone: ${TONES[tone] || TONES.plain}`,
     `This is ${optional ? 'an optional requirement the learner chose' : 'a required step'}:`,
     `"""${text}"""`,
-  ].filter(Boolean).join('\n');
+    ...redo,
+  ].filter((x) => x !== undefined && x !== null).join('\n');
 }
 
 function parseJson(raw) {
@@ -149,14 +191,61 @@ function parseJson(raw) {
   return JSON.parse(s.slice(a, b + 1));
 }
 
-async function callModel(api, req) {
+// ── the model's tools ───────────────────────────────────────────────────────
+const TOOLS = [
+  { name: 'wikipedia_search', description: 'Search English Wikipedia. Returns article titles with a snippet each.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+  { name: 'wikipedia_read', description: 'Read a Wikipedia article as plain text (long articles are cut short).',
+    input_schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] } },
+  { name: 'commons_search', description: 'Search Wikimedia Commons for freely licensed pictures. Shows you each candidate picture with its file name, description and licence.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+];
+const MAX_ROUNDS = 10;
+const here = dirname(fileURLToPath(import.meta.url));
+export const teachingImagesDir = join(process.env.DATABASE_PATH && process.env.DATABASE_PATH !== ':memory:'
+  ? dirname(process.env.DATABASE_PATH) : join(here, '..', '..', '..', '..', 'data'), 'uploads', 'teaching');
+
+/** Run one tool call; records what was read and what was shown. → tool_result content */
+export async function runTool(name, input, seen, src = { wikiSearch, wikiRead, commonsSearch, fetchPicture }) {
+  try {
+    if (name === 'wikipedia_search') {
+      const hits = await src.wikiSearch(input.query || '');
+      return hits.length ? hits.map((h) => `${h.title}: ${h.snippet}`).join('\n') : 'No articles found.';
+    }
+    if (name === 'wikipedia_read') {
+      const a = await src.wikiRead(input.title || '');
+      if (!a) return 'No such article.';
+      seen.sources.add(a.title);
+      return `${a.title}\n\n${a.text}`;
+    }
+    if (name === 'commons_search') {
+      const found = await src.commonsSearch(input.query || '', 5);
+      if (!found.length) return 'No freely licensed pictures found.';
+      const pics = await Promise.all(found.map((c) => src.fetchPicture(c.thumb).catch(() => null)));
+      const out = [];
+      found.forEach((c, i) => {
+        if (!pics[i]) return;
+        seen.pictures.set(c.file, c);
+        out.push({ type: 'text', text: `${c.file} (${c.width}×${c.height}, ${c.license}, by ${c.artist})${c.description ? `: ${c.description}` : ''}` },
+          { type: 'image', source: { type: 'base64', media_type: pics[i].type, data: pics[i].bytes.toString('base64') } });
+      });
+      return out.length ? out : 'No pictures could be loaded.';
+    }
+    return `Unknown tool ${name}.`;
+  } catch (e) {
+    return `That lookup failed (${e.message}). Carry on without it.`;
+  }
+}
+
+async function callModel(api, messages) {
   const base = {
     model: TEACHING_MODEL,
     max_tokens: 16000,
     thinking: { type: 'adaptive' },
     output_config: { effort: 'medium' },
     system: SYSTEM,
-    messages: [{ role: 'user', content: userPrompt(req) }],
+    tools: TOOLS,
+    messages,
   };
   if (useFallbacks) {
     try {
@@ -169,18 +258,104 @@ async function callModel(api, req) {
   return api.messages.create(base);
 }
 
-/** One requirement → one sanitised entry. Throws on API failure; callers decide what that means. */
-export async function writeEntry(req) {
+/**
+ * One requirement → one sanitised entry, written with Wikipedia and Commons at hand.
+ * With `previous` and `comments` it is a rewrite of an existing page.
+ * Throws on API failure; callers decide what that means.
+ */
+const textOf = (res) => (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+
+export async function writeEntry(req, { tools, keep = keepCommonsPicture, reviewed = false, messages, seen } = {}) {
   const api = anthropic();
   if (!api) throw Object.assign(new Error('Teaching pages need an Anthropic API key on the server.'), { status: 503 });
-  const res = await callModel(api, req);
-  if (res.stop_reason === 'refusal') return { kind: 'none' };
-  const text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
-  try {
-    return sanitizeEntry(parseJson(text));
-  } catch {
-    return { kind: 'none' };                      // unusable reply: print nothing rather than something broken
+  seen ||= { sources: new Set(), pictures: new Map() };
+  messages ||= [{ role: 'user', content: userPrompt(req) }];
+  let res;
+  for (let round = 0; ; round++) {
+    res = await callModel(api, messages);
+    if (res.stop_reason === 'refusal') return { kind: 'none' };
+    if (res.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: res.content }); continue; }
+    if (res.stop_reason !== 'tool_use') break;
+    const uses = res.content.filter((b) => b.type === 'tool_use');
+    messages.push({ role: 'assistant', content: res.content });
+    const last = round >= MAX_ROUNDS - 1;
+    const results = await Promise.all(uses.map(async (u) => ({
+      type: 'tool_result', tool_use_id: u.id,
+      content: last ? 'No more lookups: write the entry now from what you have.' : await runTool(u.name, u.input || {}, seen, tools),
+    })));
+    messages.push({ role: 'user', content: results });
+    if (round > MAX_ROUNDS) throw new Error('the page took too many lookups');
   }
+  let raw;
+  try { raw = parseJson(textOf(res)); } catch { return { kind: 'none' }; }   // unusable reply: print nothing rather than something broken
+  if (raw.kind !== 'none' && reviewed === false) {
+    const problems = await review(api, req, raw).catch(() => []);
+    if (problems.length) {
+      // Back to the writer, sources and all, to fix them.
+      messages.push({ role: 'assistant', content: res.content }, { role: 'user', content:
+        'Someone who does this for real checked your page and found these problems. Fix every one (look things up again if it helps), '
+        + 'redraw the drawing if it is affected, and return the whole JSON object again.\n'
+        + problems.map((p) => `- ${p.part}: ${p.problem} → ${p.fix}`).join('\n') });
+      return writeEntry(req, { tools, keep, reviewed: true, messages, seen });
+    }
+  }
+  raw.sources = [...seen.sources];
+  // The picture it chose: only one it was shown, copied here with its credit.
+  const pick = raw.photo?.file && seen.pictures.get(raw.photo.file);
+  raw.photos = [];
+  if (pick) {
+    try {
+      const kept = await keep(pick.file, teachingImagesDir);
+      raw.photos = [{ src: kept.src, caption: raw.photo.caption || '', credit: kept.credit }];
+    } catch { /* no picture rather than a broken one */ }
+  }
+  return sanitizeEntry(raw);
+}
+
+// ── the second look ─────────────────────────────────────────────────────────
+// Lookups catch wrong facts, but not every technique is written up anywhere,
+// and a model's habits ("always cut away from you") can survive them. So each
+// draft is read once more by someone who does this for real, asking what would
+// happen if a child did exactly what the page says and the drawing shows.
+const REVIEW = `You check a printed learning page for a children's badge programme before it is printed. Read it as an experienced practitioner of the subject who also teaches children.
+
+Imagine a child doing exactly what the page says and exactly what the drawing shows, step by step. Look for:
+- technique that is wrong, or that would not work, or is not how experienced people actually do it (for example a rule of thumb applied where it does not fit);
+- anything unsafe: where a hand, the body or another person is relative to a blade, point, flame, heat, water or animal; which way an edge faces and which way it moves;
+- a drawing that contradicts the text, shows impossible or wrong positions or directions, or has labels on the wrong things (read the SVG coordinates);
+- facts that are wrong.
+
+Ignore style, tone and small wording choices. Only real problems.
+
+Reply with ONE JSON object and nothing else:
+{"ok": true}
+or
+{"ok": false, "problems": [{"part": "which paragraph, list item, the drawing, the photo caption…", "problem": "what is wrong", "fix": "what it should say or show instead"}]}`;
+
+async function review(api, req, draft) {
+  const page = JSON.stringify({ title: draft.title, body: draft.body, lists: draft.lists, check: draft.check,
+    drawing: draft.figures?.[0] && { caption: draft.figures[0].caption, svg: draft.figures[0].svg },
+    photo_caption: draft.photo?.caption });
+  const res = await api.messages.create({
+    model: TEACHING_MODEL, max_tokens: 8000, thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },
+    system: REVIEW,
+    messages: [{ role: 'user', content: `Badge: ${req.badge?.name}\nThe step: """${req.text}"""\n\nThe page:\n${page}` }],
+  });
+  try {
+    const v = parseJson((res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+    return v && v.ok === false && Array.isArray(v.problems) ? v.problems.slice(0, 8) : [];
+  } catch { return []; }
+}
+
+/** Rewrite one cached page with a parent's notes; keeps the old one if the rewrite fails. */
+export async function rewriteEntry(db, { badge, level, text, optional, tone, voice, comments, write = writeEntry }) {
+  const previous = getCached(db, badge.id, text, voice);
+  const entry = await write({ badge, level, text, optional, tone, previous: previous || {}, comments });
+  if (!entry || entry.kind === 'none') throw new Error('the rewrite came back empty');
+  putCached(db, badge.id, text, voice, entry);
+  // Guide remarks rewritten in a family's flavor were for the old page.
+  db.prepare('DELETE FROM guide_flavor WHERE badge_id = ? AND text_hash = ? AND voice = ?').run(badge.id, textHash(text), voice);
+  return entry;
 }
 
 /**

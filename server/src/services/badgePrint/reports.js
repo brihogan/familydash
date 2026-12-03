@@ -12,7 +12,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { renderHandbook } from './render.js';
 import { loadLibrary, buildPacks } from './packs.js';
-import { ensureTeaching, getCached, voiceFor, countMissing, TONES } from './teaching.js';
+import { ensureTeaching, getCached, voiceFor, countMissing, textHash, rewriteEntry, TONES } from './teaching.js';
 import { classifyMissing } from './stepModes.js';
 import { cleanFlavor, ensureFlavor, withFlavor } from './guideFlavor.js';
 import { renderLevelsSheet, LEVEL_PAPERS, LEVELS } from './levelsSheet.js';
@@ -39,7 +39,7 @@ export const GUIDES = ['none', 'kitten', 'doodle', 'bunny', 'turtle'];
 export const TEACHING_LIMIT = Number(process.env.TEACHING_MAX_PER_REPORT || 60);
 // Roughly what one written requirement costs on the default model; shown to the
 // parent before they start, never billed from.
-export const EST_COST_PER_ENTRY = 0.06;
+export const EST_COST_PER_ENTRY = 0.15;   // with Wikipedia lookups and a second look
 
 function imageResolver() {
   const have = new Set(existsSync(badgeImagesDir) ? readdirSync(badgeImagesDir) : []);
@@ -104,7 +104,10 @@ function renderPack(db, person, o, built) {
     ? (b, row) => {
       const voice = voiceFor(built.packs.get(b.id)?.level, opts.tone);
       const entry = getCached(db, b.id, row.text, voice) || null;
-      return withFlavor(db, entry, { badgeId: b.id, text: row.text, voice, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy });
+      const out = withFlavor(db, entry, { badgeId: b.id, text: row.text, voice, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy });
+      // Which cached page this is, so a parent's comment on it can find it again.
+      const level = built.packs.get(b.id)?.level;
+      return out && out.kind !== 'none' ? { ...out, ref: `${b.id}:${level}:${textHash(row.text)}:${opts.tone}` } : out;
     }
     : undefined;
   return renderHandbook({
@@ -251,6 +254,87 @@ export function createPackReport(db, { familyId, createdBy, person, options, wri
     }
   })();
   return { id, started };
+}
+
+// ── comments and rewrites ──────────────────────────────────────────────────
+// In the report viewer a parent can pin a comment to any piece of a learning
+// page. "Rewrite with my comments" rewrites each commented page with them (the
+// writer looks things up again and gets a second look), then lays the report
+// out again in place.
+
+/** The pages a report shows: their refs, from the data-ref the renderer put on each. */
+export const reportRefs = (html) => [...new Set([...String(html || '').matchAll(/data-ref="([^"]+)"/g)].map((m) => m[1]))];
+
+/** A part code in words, for the writer. */
+export function partLabel(part) {
+  let m;
+  if (part === 'title') return 'the title';
+  if (part === 'check') return 'the check-yourself question';
+  if ((m = /^p(\d+)$/.exec(part))) return `paragraph ${+m[1] + 1}`;
+  if ((m = /^fig(\d+)$/.exec(part))) return 'the drawing';
+  if ((m = /^photo(\d+)$/.exec(part))) return 'the photo';
+  if ((m = /^l(\d+)i(\d+)$/.exec(part))) return `list ${+m[1] + 1}, item ${+m[2] + 1}`;
+  if ((m = /^l(\d+)$/.exec(part))) return `the heading of list ${+m[1] + 1}`;
+  if ((m = /^aside(\d+)$/.exec(part))) return `the guide's remark ${+m[1] + 1}`;
+  return part;
+}
+
+export function openComments(db, familyId, refs) {
+  if (!refs.length) return [];
+  return db.prepare(`SELECT id, ref, part, quote, comment, created_at FROM teaching_comments
+    WHERE family_id = ? AND resolved_at IS NULL AND ref IN (${refs.map(() => '?').join(',')}) ORDER BY id`).all(familyId, ...refs);
+}
+
+/** Rewrite every commented page in a report, then lay the report out again. → { started } */
+export function rewriteWithComments(db, report, { write } = {}) {
+  const comments = openComments(db, report.family_id, reportRefs(report.html));
+  const byRef = new Map();
+  for (const c of comments) { if (!byRef.has(c.ref)) byRef.set(c.ref, []); byRef.get(c.ref).push(c); }
+  if (!byRef.size) throw Object.assign(new Error('There are no comments on this report to rewrite with.'), { status: 400 });
+  const opts = clean(JSON.parse(report.options || '{}'));
+  const person = db.prepare('SELECT id, name, badge_level, avatar_emoji, avatar_color FROM users WHERE id = ?').get(report.subject_user_id);
+  if (!person) throw Object.assign(new Error('Whose report this is could not be found.'), { status: 400 });
+  const total = byRef.size;
+  db.prepare(`UPDATE print_reports SET status = 'running', progress_done = 0, progress_total = ?, error = NULL WHERE id = ?`).run(total, report.id);
+  const badges = new Map(loadLibrary(db).badges.map((b) => [b.id, b]));
+  const started = (async () => {
+    const notes = JSON.parse(report.notes || '[]').filter((n) => !/^Rewrote |could not be rewritten with your comments/.test(n));
+    let done = 0, ok = 0, failed = 0;
+    for (const [ref, list] of byRef) {
+      const [badgeId, level, hash, tone] = ref.split(':');
+      const voice = voiceFor(level, tone);
+      const row = db.prepare('SELECT requirement FROM badge_teaching WHERE badge_id = ? AND text_hash = ? AND voice = ?').get(+badgeId, hash, voice);
+      const badge = badges.get(+badgeId);
+      try {
+        if (!row || !badge) throw new Error('page not found');
+        await rewriteEntry(db, {
+          badge, level, text: row.requirement, optional: false, tone, voice,
+          comments: list.map((c) => ({ part: partLabel(c.part), quote: c.quote, comment: c.comment })),
+          ...(write ? { write } : {}),
+        });
+        db.prepare(`UPDATE teaching_comments SET resolved_at = datetime('now') WHERE id IN (${list.map(() => '?').join(',')})`).run(...list.map((c) => c.id));
+        ok++;
+      } catch { failed++; }
+      db.prepare('UPDATE print_reports SET progress_done = ? WHERE id = ?').run(++done, report.id);
+    }
+    try {
+      const built = buildPacks(db, person.id, opts.taskSetIds);
+      if ((opts.guideFlavor || opts.guideEasy) && opts.guide !== 'none') {
+        await ensureFlavor({ db, rows: built.rows, tone: opts.tone, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy,
+          ...(write ? { write: async ({ asides }) => asides } : {}) }).catch(() => {});
+      }
+      if (ok) notes.push(`Rewrote ${ok} page${ok === 1 ? '' : 's'} with your comments.`);
+      if (failed) notes.push(`${failed} page${failed === 1 ? '' : 's'} could not be rewritten with your comments; the comments are kept, so try again.`);
+      const out = renderPack(db, person, opts, built);
+      db.prepare(`UPDATE print_reports SET status = 'ready', html = ?, notes = ?, finished_at = datetime('now') WHERE id = ?`)
+        .run(out.html, JSON.stringify(notes), report.id);
+    } catch (e) {
+      // The pages are rewritten either way; only this layout failed. Keep the old one.
+      db.prepare(`UPDATE print_reports SET status = 'ready', notes = ? WHERE id = ?`)
+        .run(JSON.stringify([...notes, `Could not lay the report out again (${e.message}). Make it again from the Print page.`]), report.id);
+    }
+  })();
+  return { started, pages: total };
 }
 
 // ── binder covers ───────────────────────────────────────────────────────────

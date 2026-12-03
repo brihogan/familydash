@@ -22,6 +22,7 @@ import { assertSameFamily } from '../utils/assertions.js';
 import { listPrintable } from '../services/badgePrint/packs.js';
 import {
   createCatalogReport, createPackReport, createCoverReport, createLevelsReport, estimatePack,
+  openComments, reportRefs, rewriteWithComments,
   PAPERS, STYLES, GUIDES, TEACHING_LIMIT, EST_COST_PER_ENTRY, catalogAreas
 } from '../services/badgePrint/reports.js';
 import { teachingConfigured, TONES, TEACHING_MODEL } from '../services/badgePrint/teaching.js';
@@ -161,6 +162,54 @@ router.get('/reports/:id/html', (req, res, next) => {
     const r = reportFor(req);
     if (r.status !== 'ready' || !r.html) throw fail(409, 'This report is not ready yet.');
     res.type('html').send(r.html);
+  } catch (e) { next(e); }
+});
+
+// ── comments on learning pages, and rewriting with them ──
+const parentOnly = (req) => { if (req.user.role !== 'parent') throw fail(403, 'Only a parent can comment on learning pages.'); };
+
+router.get('/reports/:id/comments', (req, res, next) => {
+  try {
+    const r = reportFor(req);
+    res.json({ comments: openComments(db, req.user.familyId, reportRefs(r.html)) });
+  } catch (e) { next(e); }
+});
+
+router.post('/reports/:id/comments', (req, res, next) => {
+  try {
+    parentOnly(req);
+    const r = reportFor(req);
+    const body = z.object({
+      ref: z.string().max(120), part: z.string().regex(/^(title|check|p\d+|fig\d+|photo\d+|l\d+(i\d+)?|aside\d+)$/),
+      quote: z.string().max(600).optional(), comment: z.string().trim().min(1).max(1000),
+    }).parse(req.body);
+    if (!reportRefs(r.html).includes(body.ref)) throw fail(400, 'That page is not in this report.');
+    const id = db.prepare(`INSERT INTO teaching_comments (family_id, ref, part, quote, comment, created_by) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(req.user.familyId, body.ref, body.part, body.quote || null, body.comment, req.user.userId).lastInsertRowid;
+    res.status(201).json(db.prepare('SELECT id, ref, part, quote, comment, created_at FROM teaching_comments WHERE id = ?').get(id));
+  } catch (e) { next(e); }
+});
+
+router.delete('/reports/:id/comments/:cid', (req, res, next) => {
+  try {
+    parentOnly(req);
+    reportFor(req);
+    db.prepare('DELETE FROM teaching_comments WHERE id = ? AND family_id = ? AND resolved_at IS NULL').run(Number(req.params.cid), req.user.familyId);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+router.post('/reports/:id/rewrite', (req, res, next) => {
+  try {
+    parentOnly(req);
+    const r = reportFor(req);
+    if (r.kind !== 'pack' || r.status !== 'ready') throw fail(409, 'Only a finished badge report can be rewritten.');
+    const t = teachingAllowed(req);
+    if (!t.ok) throw fail(403, t.why);
+    const busy = db.prepare(`SELECT COUNT(*) AS n FROM print_reports WHERE family_id = ? AND status = 'running'`).get(req.user.familyId).n;
+    if (busy) throw fail(409, 'A report is already being written. Wait for it to finish, then rewrite.');
+    const { pages } = rewriteWithComments(db, r);
+    res.status(202).json({ ...publicRow(db.prepare('SELECT * FROM print_reports WHERE id = ?').get(r.id)), pages });
   } catch (e) { next(e); }
 });
 

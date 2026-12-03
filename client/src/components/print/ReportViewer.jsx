@@ -3,6 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPrint } from '@fortawesome/free-solid-svg-icons';
 import { printApi } from '../../api/print.api.js';
 import { paginateSheets } from '../../utils/paginateSheets.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import PageComments from './PageComments.jsx';
 
 // Some printers (or print settings) print a job in reverse page order. A
 // booklet's cover sheet has to come out first, on the card put on top of the
@@ -50,6 +52,9 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
   const [booklets, setBooklets] = useState([]);    // a person's badges, each folded: [{ name, sheets }]
   const [coverLast, setCoverLast] = useState(() => localStorage.getItem(COVER_LAST_KEY) === '1');
   const [laidOut, setLaidOut] = useState(false);   // the frame's pages are in place
+  const [version, setVersion] = useState(0);       // bumped to load the report again (after a rewrite)
+  const [rewriting, setRewriting] = useState(null);  // { done, total } while pages are rewritten
+  const { user } = useAuth();
 
   useEffect(() => {
     let live = true;
@@ -60,13 +65,27 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
         setReport(r);
         if (r.status !== 'ready') { setError('This report is not ready yet.'); return; }
         const page = await printApi.html(id);
-        if (live) setHtml(page);
+        if (live) { setLaidOut(false); setHtml(page); }
       } catch (e) {
         if (live) setError(e?.response?.data?.error || 'Could not load this report.');
       }
     })();
     return () => { live = false; };
-  }, [id]);
+  }, [id, version]);
+
+  // While commented pages are rewritten: follow it, then show the new report.
+  const followRewrite = () => {
+    setRewriting({ done: 0, total: 0 });
+    const tick = async () => {
+      try {
+        const r = await printApi.get(id);
+        if (r.status === 'running') { setRewriting({ done: r.progressDone || 0, total: r.progressTotal || 0 }); setTimeout(tick, 3000); return; }
+        setRewriting(null); setVersion((v) => v + 1);
+      } catch { setTimeout(tick, 5000); }
+    };
+    setTimeout(tick, 2000);
+  };
+  const canComment = user?.role === 'parent' && report?.kind === 'pack' && html.includes('data-ref=');
 
   // The report's name is the page's title while it is open, and the frame's:
   // browsers offer it as the file name when printing to PDF.
@@ -200,6 +219,14 @@ export default function ReportViewer({ id, leading = null, className = '' }) {
         <ul className="mb-3 p-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 space-y-1">
           {booklets.map((b, i) => <li key={i}>{b.name}: {b.sheets} sheet{b.sheets === 1 ? '' : 's'}</li>)}
         </ul>
+      )}
+
+      {rewriting ? (
+        <p className="mb-3 p-3 rounded-xl bg-brand-50 dark:bg-brand-900/20 text-sm text-brand-700 dark:text-brand-300">
+          Rewriting the pages you commented on{rewriting.total ? ` — ${rewriting.done} of ${rewriting.total}` : ''}… Each one is looked up again and checked, so it takes a minute or two a page. You can leave and come back.
+        </p>
+      ) : canComment && (
+        <PageComments key={version} reportId={id} frame={frame} ready={laidOut} onRewrite={followRewrite} />
       )}
 
       {(report?.notes || []).length > 0 && html && (

@@ -218,6 +218,49 @@ describe('learning pages', () => {
     expect(db.prepare('SELECT COUNT(*) AS c FROM badge_teaching').get().c).toBe(3);
   });
 
+  it('pins a parent\'s comment to a piece of a page, and rewrites that page with it', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+      options: { includeTeaching: true, guide: 'kitten' }, write: async (req) => entry(`About: ${req.text.slice(0, 20)}`) });
+    await r.started;
+    const html = db.prepare('SELECT html FROM print_reports WHERE id = ?').get(r.id).html;
+    const ref = /data-ref="([^"]+)"/.exec(html)[1];
+    expect(ref).toMatch(new RegExp(`^${badge.id}:level1:[a-f0-9]{20}:plain$`));
+    for (const part of ['title', 'p0', 'fig0', 'aside0']) expect(html).toContain(`data-part="${part}"`);
+
+    const say = (token, body) => request(app).post(`/api/print/reports/${r.id}/comments`).set(as(token)).send(body);
+    const comment = { ref, part: 'fig0', quote: 'Parts of a tree', comment: 'The roots are drawn above the ground.' };
+    expect((await say(kid.token, comment)).status).toBe(403);                // parents only
+    expect((await say(fam.parentToken, { ...comment, ref: '1:level1:abc:plain' })).status).toBe(400);   // not in this report
+    expect((await say(fam.parentToken, comment)).status).toBe(201);
+    const listed = (await request(app).get(`/api/print/reports/${r.id}/comments`).set(as(fam.parentToken))).body.comments;
+    expect(listed).toMatchObject([{ ref, part: 'fig0', comment: 'The roots are drawn above the ground.' }]);
+
+    const asked = [];
+    const { rewriteWithComments } = await import('../src/services/badgePrint/reports.js');
+    const report = db.prepare('SELECT * FROM print_reports WHERE id = ?').get(r.id);
+    const job = rewriteWithComments(db, report, { write: async (req) => { asked.push(req); return entry('Rewritten tree page'); } });
+    expect(job.pages).toBe(1);
+    await job.started;
+    expect(asked).toHaveLength(1);                                            // only the commented page
+    expect(asked[0].comments).toEqual([{ part: 'the drawing', quote: 'Parts of a tree', comment: 'The roots are drawn above the ground.' }]);
+    expect(asked[0].previous.title).toMatch(/^About: /);                      // with the page as it was
+    const after = db.prepare('SELECT status, html, notes FROM print_reports WHERE id = ?').get(r.id);
+    expect(after.status).toBe('ready');
+    expect(after.html).toContain('Rewritten tree page');                       // laid out again in place
+    expect(JSON.parse(after.notes)).toContain('Rewrote 1 page with your comments.');
+    expect((await request(app).get(`/api/print/reports/${r.id}/comments`).set(as(fam.parentToken))).body.comments).toEqual([]);
+  });
+
+  it('keeps a real picture only from the teaching folder, with its credit, and the sources it was checked against', () => {
+    const e = sanitizeEntry({ kind: 'learn', title: 'Maps', body: ['A map.'], sources: ['Orienteering map'],
+      photos: [{ src: 'teaching/0123456789abcdef0123.jpg', caption: 'A real map', credit: 'Someone, CC BY-SA 3.0, via Wikimedia Commons' }] });
+    expect(e.photos).toEqual([{ src: 'teaching/0123456789abcdef0123.jpg', caption: 'A real map', credit: 'Someone, CC BY-SA 3.0, via Wikimedia Commons' }]);
+    expect(e.sources).toEqual(['Orienteering map']);
+    expect(sanitizeEntry({ kind: 'learn', title: 'x', body: ['y'], photos: [{ src: '../../etc/passwd' }] }).photos).toBeUndefined();
+  });
+
   it('keys the cache on the requirement text and the reading voice', () => {
     expect(textHash('Visit a tree farm.')).toBe(textHash('visit a  tree farm'));
     expect(textHash('Visit a tree farm.')).not.toBe(textHash('Visit a tree nursery.'));
@@ -494,7 +537,7 @@ describe('a badge with learning pages, as a booklet', () => {
     expect(html).toContain(`<article class="teach bk-step" id="st-${badge.id}-1"`);
     expect(html).toMatch(/<span class="ty">Learn<\/span><span>· Everyone does this<\/span>/);
     expect(html).toMatch(/<div class="bk-task"><span class="box"><\/span><div><b>Name the parts of a tree<\/b><div class="full"><p>Be able to name/);
-    expect(html.match(/<aside class="bk-check">/g)).toHaveLength(3);
+    expect(html.match(/<aside class="bk-check" data-part="check">/g)).toHaveLength(3);
     expect(html).toContain('<p class="q">What holds a tree up?</p>');
     expect(html).not.toContain('<article class="teach-div"');                                   // the contents replaces the old title page
   });
@@ -503,7 +546,7 @@ describe('a badge with learning pages, as a booklet', () => {
     const { html } = await make({}, async (req) => (/farm/.test(req.text) ? { kind: 'none' } : page('A page')));
     expect(html).toMatch(/<span class="st">Visit a tree farm<\/span><\/div><\/div><span class="pg">–<\/span>/);
     expect(html.match(/<header class="bk-sec"/g)).toHaveLength(2);
-    expect(html).not.toContain('<aside class="bk-check">');
+    expect(html).not.toContain('<aside class="bk-check"');
   });
 
   it('folds into booklets only on two-up paper', async () => {
@@ -649,7 +692,7 @@ describe('a badge with learning pages, as a booklet', () => {
     const sweet = await make({ guideFlavor: "  says what's up doc  " });
     expect(JSON.parse(sweet.options).guideFlavor).toBe("says what's up doc");
     expect(sweet.html).toContain("<p>What's up, doc? Roots drink water.</p>");
-    expect(sweet.html).toContain('<p>Roots hold the tree up.</p>');            // the page itself is as written
+    expect(sweet.html).toContain('<p data-part="p0">Roots hold the tree up.</p>');            // the page itself is as written
     const calls = flavored.length;
     expect(calls).toBeGreaterThan(0);
     await make({ guideFlavor: "says what's up doc" });

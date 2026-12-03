@@ -9,4 +9,9 @@ export const printApi = {
   // The finished page. A big catalogue is half a megabyte, so give it room.
   html:         (id) => client.get(`/print/reports/${id}/html`, { responseType: 'text', timeout: 60000 }).then((r) => r.data),
   remove:       (id) => client.delete(`/print/reports/${id}`).then((r) => r.data),
+  // a parent's comments on a report's learning pages, and rewriting those pages with them
+  comments:      (id) => client.get(`/print/reports/${id}/comments`).then((r) => r.data.comments),
+  addComment:    (id, body) => client.post(`/print/reports/${id}/comments`, body).then((r) => r.data),
+  removeComment: (id, cid) => client.delete(`/print/reports/${id}/comments/${cid}`).then((r) => r.data),
+  rewrite:       (id) => client.post(`/print/reports/${id}/rewrite`).then((r) => r.data),
 };

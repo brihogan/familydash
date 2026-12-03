@@ -1481,4 +1481,24 @@ export function runMigrations(db) {
     );
   `);
 
+  // v104: a parent's comments on a learning page, each pinned to one piece of
+  // it (a paragraph, the drawing, a list item…), kept until the page is
+  // rewritten with them (services/badgePrint/reports.js rewriteWithComments).
+  //   ref   badgeId:level:textHash:tone — which cached page
+  //   part  p0, fig0, photo0, l0i2, title, check, aside0 (render.js data-part)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS teaching_comments (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      family_id   INTEGER NOT NULL,
+      ref         TEXT    NOT NULL,
+      part        TEXT    NOT NULL,
+      quote       TEXT,
+      comment     TEXT    NOT NULL,
+      created_by  INTEGER,
+      created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+      resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_teaching_comments_ref ON teaching_comments (family_id, ref);
+  `);
+
 }

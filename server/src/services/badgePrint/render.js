@@ -630,7 +630,7 @@ export function renderHandbook(opts = {}, data = {}) {
 
   function aside(a) {
     if (!GUIDE || GUIDE === 'none') return '';
-    return `<div class="aside g-${esc(GUIDE)}${a.easy ? ' easy' : ''}"><div class="guide">${guideArt(a.pose)}</div>`
+    return `<div class="aside g-${esc(GUIDE)}${a.easy ? ' easy' : ''}"${a.part ? ` data-part="${a.part}"` : ''}><div class="guide">${guideArt(a.pose)}</div>`
       + (a.easy
         // emojis for the child; underneath, what they mean, for a grown-up to read aloud
         ? `<div class="bwrap"><div class="bubble"><p>${String(a.text || '').split(/\s+/).filter(Boolean).map((e) => `<span>${esc(e)}</span>`).join('')}</p></div>`
@@ -638,9 +638,16 @@ export function renderHandbook(opts = {}, data = {}) {
         : `<div class="bubble"><p>${esc(fillName(a.text))}</p></div></div>`);
   }
 
-  function figure(f) {
-    return `<figure class="fig">${f.svg || ''}`
+  function figure(f, i = 0) {
+    return `<figure class="fig" data-part="fig${i}">${f.svg || ''}`
       + (f.caption ? `<figcaption>${esc(fillName(f.caption))}</figcaption>` : '') + `</figure>`;
+  }
+
+  // A real picture from Wikimedia Commons, kept on the server, with its credit.
+  function photo(f, i = 0) {
+    return `<figure class="fig photo" data-part="photo${i}"><img src="/api/uploads/${esc(f.src)}" alt="">`
+      + `<figcaption>${f.caption ? esc(fillName(f.caption)) : ''}`
+      + (f.credit ? `<span class="credit">${esc(f.credit)}</span>` : '') + `</figcaption></figure>`;
   }
 
   // A row of blanks to fill in night after night, each with a disc to shade.
@@ -669,17 +676,20 @@ export function renderHandbook(opts = {}, data = {}) {
   }
 
   function teachBody(e, hue, row, bk = null) {
-    const asides = e.asides || [];
+    // data-part names each piece, so a parent can comment on it in the viewer.
+    const asides = (e.asides || []).map((a, i) => ({ ...a, part: `aside${i}` }));
     const paras  = e.body || [];
     const at = (i) => asides.filter((a) => (a.after ?? -1) === i).map(aside).join('');
-    const body  = at(-1) + paras.map((t, i) => `<p>${esc(fillName(t))}</p>` + at(i)).join('');
+    const body  = at(-1) + paras.map((t, i) => `<p data-part="p${i}">${esc(fillName(t))}</p>` + at(i)).join('');
     const tail  = asides.filter((a) => (a.after ?? -1) >= paras.length).map(aside).join('');
-    const figs  = (e.figures || []).map(figure).join('');
-    const lists = (e.lists || []).map((l) =>
-      `<div class="tlist">` + (l.head ? `<h4>${esc(l.head)}</h4>` : '')
-      + `<ul>${(l.items || []).map((i) =>
-          `<li>${i.name ? `<b>${esc(fillName(i.name))}</b>${i.note ? ' — ' : ''}` : ''}`
+    const figs  = (e.photos || []).map(photo).join('') + (e.figures || []).map(figure).join('');
+    const lists = (e.lists || []).map((l, li) =>
+      `<div class="tlist">` + (l.head ? `<h4 data-part="l${li}">${esc(l.head)}</h4>` : '')
+      + `<ul>${(l.items || []).map((i, ii) =>
+          `<li data-part="l${li}i${ii}">${i.name ? `<b>${esc(fillName(i.name))}</b>${i.note ? ' — ' : ''}` : ''}`
           + `${i.note ? esc(fillName(i.note)) : ''}</li>`).join('')}</ul></div>`).join('');
+    const srcs  = e.sources?.length ? `<p class="srcs">Checked against Wikipedia: ${e.sources.map(esc).join(' · ')}</p>` : '';
+    const ref   = e.ref ? ` data-ref="${esc(e.ref)}"` : '';
     const sk    = e.sketch ? sketchBoxes(e.sketch) : '';
     const stamp = e.checked
       ? `<p class="stamp">Checked ${esc(e.checked)}. Days, prices and opening times change —`
@@ -687,13 +697,13 @@ export function renderHandbook(opts = {}, data = {}) {
       : '';
     // In a booklet the section opens with its step (see bookletFor) and ends with a question.
     if (bk) {
-      return `<article class="teach bk-step${STEP_PAGES ? ' newpage' : ''}" id="${bk.id}" style="--ink:${hue.ink};--wash:${hue.wash}">`
-        + bk.head + body + figs + lists + sk + tail + stamp + bk.check + `</article>`;
+      return `<article class="teach bk-step${STEP_PAGES ? ' newpage' : ''}" id="${bk.id}"${ref} style="--ink:${hue.ink};--wash:${hue.wash}">`
+        + bk.head + body + figs + lists + sk + tail + stamp + srcs + bk.check + `</article>`;
     }
-    return `<article class="teach" style="--ink:${hue.ink};--wash:${hue.wash}">`
+    return `<article class="teach"${ref} style="--ink:${hue.ink};--wash:${hue.wash}">`
       + `<p class="teach-eyebrow">${esc(e.eyebrow || 'Learn about it')}</p>`
-      + `<h3 class="teach-h">${esc(fillName(e.title))}</h3>` + taskQuote(row)
-      + body + figs + lists + sk + tail + stamp + `</article>`;
+      + `<h3 class="teach-h" data-part="title">${esc(fillName(e.title))}</h3>` + taskQuote(row)
+      + body + figs + lists + sk + tail + stamp + srcs + `</article>`;
   }
 
   const fromFileCache = (b, r, kind, i) => {
@@ -984,10 +994,10 @@ export function renderHandbook(opts = {}, data = {}) {
         + `<div class="eb" style="--pc:${typeColours(s.type).c}">${stepPill(s.type, s.n)}`
         + (t ? `<span class="ty">${t.label}</span><span>· ${esc(s.group)}</span>` : `<span>${esc(s.group)}</span>`)
         + `<span class="rule"></span></div>`
-        + `<h3>${esc(fillName(s.e.title))}</h3>`
+        + `<h3 data-part="title">${esc(fillName(s.e.title))}</h3>`
         + `<div class="bk-task"><span class="box${s.r.done ? ' done' : ''}"></span><div><b>${esc(s.title)}</b>${full}</div></div></header>`;
       const check = s.e.check
-        ? `<aside class="bk-check"><p class="h"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/>`
+        ? `<aside class="bk-check" data-part="check"><p class="h"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/>`
           + `<path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5M8 11.6v.1"/></svg>Check yourself</p>`
           + `<p class="q">${esc(fillName(s.e.check))}</p><i></i><i></i><i></i></aside>`
         : '';
@@ -1638,6 +1648,11 @@ export function renderHandbook(opts = {}, data = {}) {
     font-family: ui-sans-serif, system-ui, sans-serif; font-size: 7.2pt; line-height: 1.35;
     color: #92400e; background: #fdf6ec; border-radius: 1mm; padding: 1.8mm 2.2mm; margin: 0;
   }
+
+  /* a real picture, with the credit its licence asks for */
+  .fig.photo img { display: block; width: 100%; max-height: 95mm; object-fit: contain; border-radius: 1.5mm; }
+  .fig.photo .credit { display: block; margin-top: .8mm; font-size: 6.5pt; font-style: normal; color: #a8a29e; }
+  .teach .srcs { margin: 2mm 0 0; font-size: 7pt; color: #a8a29e; }
 
   /* ── the guide ── */
   .aside { display: flex; gap: 3mm; align-items: flex-start; margin: 3.5mm 0 4mm; break-inside: avoid; }
