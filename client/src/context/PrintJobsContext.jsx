@@ -36,6 +36,21 @@ export function PrintJobsProvider({ children }) {
   const dismiss = useCallback((id) => setJobs((js) => js.filter((j) => j.id !== id)), []);
   const openReport = useCallback((id) => { dismiss(id); setViewing(id); }, [dismiss]);
   const openPrintModal = useCallback((args) => setPicking(args), []);
+  // A report whose learning pages are all written already is ready in a moment:
+  // open it straight to print if it is ready within two seconds, otherwise
+  // follow it in a chip.
+  const openWhenQuick = useCallback(async (report) => {
+    const until = Date.now() + 2000;
+    while (Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, 400));
+      try {
+        const r = await printApi.get(report.id);
+        if (r.status === 'ready') { setViewing(report.id); return; }
+        if (r.status === 'failed') break;
+      } catch { break; }
+    }
+    track(report);
+  }, [track]);
 
   // Follow the reports being written until each is ready or has failed.
   const watching = jobs.some((j) => j.status !== 'ready' && j.status !== 'failed');
@@ -76,8 +91,8 @@ export function PrintJobsProvider({ children }) {
           onClose={() => setPicking(null)}
           onMade={(report) => {
             setPicking(null);
-            if (report.status === 'ready') setViewing(report.id);
-            else track(report);
+            if (report.status === 'ready') { setViewing(report.id); return; }
+            openWhenQuick(report);
           }}
         />
       )}

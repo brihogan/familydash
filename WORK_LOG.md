@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — New binder cover layout; quick prints open straight away
+
+- Binder covers (7 × 8.5 in and full Letter): the logo large with the level
+  pill under it, and lower down a small avatar (emoji in a plain ring, no fill)
+  beside the name. The spine's avatar lost its fill too.
+- Printing from a badge: a report that is ready within 2 seconds (learning
+  pages already written) opens straight to the print view instead of a chip.
+
 ### 2026-12-03 — Binder spine inserts; report viewer toolbar
 
 - Half-letter binder covers now carry a 1⅛ × 8½ in spine insert beside each

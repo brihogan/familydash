@@ -744,8 +744,9 @@ describe('binder covers', () => {
     expect(one.body.title).toBe('Binder covers');
     const html = (await request(app).get(`/api/print/reports/${one.body.id}/html`).set(as(fam.parentToken))).text;
     expect(html).toContain('@page { size: 215.9mm 279.4mm; margin: 0; }');
-    expect(html).toContain(`<div class="av" style="background:#f97316"><span class="em">🦊</span></div><h1>${kid.name}</h1><p class="lvl" style="background:#FDE047;border-color:#FBBF24;color:#713F12"><span class="an">🦦</span>Level 1 · Otter</p>`);
-    expect(html).toMatch(/<section class="cv"><img class="logo" src="[^"]*curiosity-untamed\.png"/);
+    // the logo with the level under it; lower down the avatar (no fill) beside the name
+    expect(html).toMatch(/<section class="cv"><div class="top"><img class="logo" src="[^"]*curiosity-untamed\.png"[^>]*><p class="lvl" style="background:#FDE047;border-color:#FBBF24;color:#713F12"><span class="an">🦦<\/span>Level 1 · Otter<\/p><\/div>/);
+    expect(html).toContain(`<div class="who"><div class="av"><span class="em">🦊</span></div><h1>${kid.name}</h1></div>`);
     expect(html.match(/<div class="sheet">/g)).toHaveLength(2);
 
     const two = await make(fam.parentToken, [kid.id, other.id, fam.parent.id], 'binder');
