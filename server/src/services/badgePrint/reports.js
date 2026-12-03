@@ -345,7 +345,7 @@ export function rewriteWithComments(db, report, { write, all = false } = {}) {
 // ── binder covers ───────────────────────────────────────────────────────────
 // A cover to slip into the clear front of each person's binder: the logo large
 // with their level under it (a pill in the level's colour, with its animal),
-// and lower down their avatar (the emoji in a plain ring) beside their name.
+// and lower down their avatar (the emoji on a small grey disc) beside their name.
 //   binder  7 × 8.5 in, for a half-letter binder: one to a landscape sheet of
 //           Letter, at the left edge, so one cut 7 in from the left finishes it.
 //           Beside it, a 1⅛ × 8½ in spine insert: a second cut at 8⅛ in.
@@ -366,14 +366,15 @@ export function renderCovers(people, paper, logo = LOGO) {
       + `</div><h1>${coverEsc(p.name)}</h1></div></section>`;
   };
   // the cut: a fine dashed line down the sheet at the cover's right edge
-  // The spine: avatar upright at the top, the name running down it (as spines
-  // read in the US), the level's animal and number at the foot.
+  // The spine: the logo turned to run down it, then the avatar with the name
+  // running down right under it (as spines read in the US), the level at the foot.
   const spine = (p) => {
     const lv = LEVEL_BY_KEY[p.badge_level];
     const initials = String(p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
     return `<section class="sp">`
-      + `<div class="sav">${p.avatar_emoji ? `<span class="sem">${coverEsc(p.avatar_emoji)}</span>` : `<span class="sini">${coverEsc(initials)}</span>`}</div>`
-      + `<p class="snm">${coverEsc(p.name)}</p>`
+      + (logo ? `<div class="slogo"><img src="${coverEsc(logo)}" alt="Curiosity Untamed"></div>` : '')
+      + `<div class="swho"><div class="sav">${p.avatar_emoji ? `<span class="sem">${coverEsc(p.avatar_emoji)}</span>` : `<span class="sini">${coverEsc(initials)}</span>`}</div>`
+      + `<p class="snm">${coverEsc(p.name)}</p></div>`
       + (lv ? `<p class="slv" style="background:${lv.color};border-color:${lv.border};color:${lv.text}"><span class="sem2">${lv.emoji}</span><span class="slt">${coverEsc(lv.name)}</span></p>` : '')
       + `</section>`;
   };
@@ -392,19 +393,22 @@ export function renderCovers(people, paper, logo = LOGO) {
   .cut::after { content: "✂ 7 in"; position: absolute; top: 3mm; left: 1mm; font: 7pt ui-sans-serif, system-ui, sans-serif; color: #a8a29e; white-space: nowrap; }
   .cut.c2 { left: ${W + 28.575}mm; }
   .cut.c2::after { content: "✂ 8⅛ in — spine"; }
-  .sp { position: absolute; left: ${W}mm; top: 0; width: 28.575mm; height: ${H}mm; box-sizing: border-box; padding: 12mm 0 12mm;
-    display: flex; flex-direction: column; align-items: center; gap: 5mm; overflow: hidden; }
-  .sav { flex: none; width: 20mm; height: 20mm; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 1.2mm solid #e7e5e4; box-sizing: border-box; color: #44403c; }
-  .sem { font: 30pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  .sp { position: absolute; left: ${W}mm; top: 0; width: 28.575mm; height: ${H}mm; box-sizing: border-box; padding: 10mm 0 12mm;
+    display: flex; flex-direction: column; align-items: center; gap: 6mm; overflow: hidden; }
+  .slogo { flex: none; position: relative; width: 24mm; height: 44mm; }
+  .slogo img { position: absolute; left: 50%; top: 50%; width: 44mm; transform: translate(-50%, -50%) rotate(90deg); }
+  .swho { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.5mm; }
+  .sav { flex: none; width: 15mm; height: 15mm; border-radius: 50%; display: grid; place-items: center; background: #e7e5e4; color: #44403c; }
+  .sem { font: 24pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
   .sini { font: 700 16pt/1 ui-sans-serif, system-ui, sans-serif; }
-  .snm { flex: 1; min-height: 0; margin: 0; writing-mode: vertical-rl; font-size: 30pt; font-weight: 600; line-height: 1; color: #1c1917;
+  .snm { min-height: 0; max-height: 100%; margin: 0; writing-mode: vertical-rl; font-size: 30pt; font-weight: 600; line-height: 1; color: #1c1917;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: center; }
   .slv { flex: none; margin: 0; writing-mode: vertical-rl; display: inline-flex; align-items: center; gap: 1.6mm; padding: 2.4mm 1.4mm;
     border-radius: 99px; border: 0.6mm solid; font: 700 9pt/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
   .slv .sem2 { writing-mode: horizontal-tb; font: 13pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; letter-spacing: 0; }
-  .av { flex: none; width: ${(19 * s).toFixed(1)}mm; height: ${(19 * s).toFixed(1)}mm; border-radius: 50%; display: grid; place-items: center;
-    background: #fff; border: ${(1.6 * s).toFixed(1)}mm solid #e7e5e4; box-sizing: border-box; color: #44403c; }
-  .em { font: ${(29 * s).toFixed(0)}pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+  .av { flex: none; width: ${(15 * s).toFixed(1)}mm; height: ${(15 * s).toFixed(1)}mm; border-radius: 50%; display: grid; place-items: center;
+    background: #e7e5e4; color: #44403c; }
+  .em { font: ${(25 * s).toFixed(0)}pt/1 "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
   .ini { font: 700 ${(12 * s).toFixed(0)}pt/1 ui-sans-serif, system-ui, sans-serif; }
   .logo { width: ${(110 * s).toFixed(1)}mm; }
   .lvl { margin: 0; display: inline-flex; align-items: center; gap: ${(2.6 * s).toFixed(1)}mm; white-space: nowrap;

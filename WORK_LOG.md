@@ -2,6 +2,12 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — Binder avatar on a grey disc; logo on the spine
+
+- Cover and spine avatars: a smaller circle filled light grey, no outline.
+- Spine insert: the logo turned to run down it at the top, then the avatar
+  with the name right under it as one unit, the level pill at the foot.
+
 ### 2026-12-03 — New binder cover layout; quick prints open straight away
 
 - Binder covers (7 × 8.5 in and full Letter): the logo large with the level
