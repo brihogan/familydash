@@ -285,12 +285,17 @@ export function openComments(db, familyId, refs) {
     WHERE family_id = ? AND resolved_at IS NULL AND ref IN (${refs.map(() => '?').join(',')}) ORDER BY id`).all(familyId, ...refs);
 }
 
-/** Rewrite every commented page in a report, then lay the report out again. → { started } */
-export function rewriteWithComments(db, report, { write } = {}) {
-  const comments = openComments(db, report.family_id, reportRefs(report.html));
-  const byRef = new Map();
+/**
+ * Rewrite every commented page in a report (or, with `all`, every learning page
+ * in it, fresh where there are no comments), then lay the report out again.
+ * → { started, pages }
+ */
+export function rewriteWithComments(db, report, { write, all = false } = {}) {
+  const refs = reportRefs(report.html);
+  const comments = openComments(db, report.family_id, refs);
+  const byRef = new Map(all ? refs.map((r) => [r, []]) : []);
   for (const c of comments) { if (!byRef.has(c.ref)) byRef.set(c.ref, []); byRef.get(c.ref).push(c); }
-  if (!byRef.size) throw Object.assign(new Error('There are no comments on this report to rewrite with.'), { status: 400 });
+  if (!byRef.size) throw Object.assign(new Error(all ? 'This report has no learning pages to rewrite.' : 'There are no comments on this report to rewrite with.'), { status: 400 });
   const opts = clean(JSON.parse(report.options || '{}'));
   const person = db.prepare('SELECT id, name, badge_level, avatar_emoji, avatar_color FROM users WHERE id = ?').get(report.subject_user_id);
   if (!person) throw Object.assign(new Error('Whose report this is could not be found.'), { status: 400 });
@@ -312,7 +317,7 @@ export function rewriteWithComments(db, report, { write } = {}) {
           comments: list.map((c) => ({ part: partLabel(c.part), quote: c.quote, comment: c.comment })),
           ...(write ? { write } : {}),
         });
-        db.prepare(`UPDATE teaching_comments SET resolved_at = datetime('now') WHERE id IN (${list.map(() => '?').join(',')})`).run(...list.map((c) => c.id));
+        if (list.length) db.prepare(`UPDATE teaching_comments SET resolved_at = datetime('now') WHERE id IN (${list.map(() => '?').join(',')})`).run(...list.map((c) => c.id));
         ok++;
       } catch { failed++; }
       db.prepare('UPDATE print_reports SET progress_done = ? WHERE id = ?').run(++done, report.id);
@@ -323,7 +328,7 @@ export function rewriteWithComments(db, report, { write } = {}) {
         await ensureFlavor({ db, rows: built.rows, tone: opts.tone, guide: opts.guide, flavor: opts.guideFlavor, easy: opts.guideEasy,
           ...(write ? { write: async ({ asides }) => asides } : {}) }).catch(() => {});
       }
-      if (ok) notes.push(`Rewrote ${ok} page${ok === 1 ? '' : 's'} with your comments.`);
+      if (ok) notes.push(comments.length ? `Rewrote ${ok} page${ok === 1 ? '' : 's'} with your comments.` : `Rewrote ${ok} page${ok === 1 ? '' : 's'}.`);
       if (failed) notes.push(`${failed} page${failed === 1 ? '' : 's'} could not be rewritten with your comments; the comments are kept, so try again.`);
       const out = renderPack(db, person, opts, built);
       db.prepare(`UPDATE print_reports SET status = 'ready', html = ?, notes = ?, finished_at = datetime('now') WHERE id = ?`)

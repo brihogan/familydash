@@ -143,8 +143,9 @@ Length: body 60-220 words in total depending on the reader; at most 2 lists of u
 
 Sources: before you write, look the subject up. Use wikipedia_search and wikipedia_read to check the facts, words and techniques you will use, and follow what experienced people actually do as the articles describe it, not a rule of thumb. If the articles do not cover something, keep to what you are sure of. Two to four lookups are usually enough.
 
-Pictures: at most one real picture and at most one drawing, and only where they genuinely help. Decide which serves the reader better:
-- A real picture (photo, map, specimen) whenever the page is about what something looks like or how to recognise it: a map and its colours and symbols, a plant or animal, a tool and its parts, a knot, a landmark, a rock. Search Commons for these before deciding to draw. Use commons_search, LOOK at the candidates, and choose one only if it clearly and correctly shows the point, reads well printed small, and is right for a child. Give its exact file name in "photo". Never choose one you have not been shown.
+Pictures: at most one real picture and at most one drawing, and only where they genuinely help.
+- Whenever you would include any picture, FIRST run commons_search (try two different searches if the first finds nothing useful) and look at what comes back. A real photo, map or specimen is usually better for a reader than a drawing of the same thing: kinds of rice side by side, a plant, an animal, a tool and its parts, a knot, a map and its colours, a landmark, a dish. Use it when one clearly shows the point.
+- Draw only when no real picture shows it well, or when the picture has to show steps, a direction of movement, an arrangement, a cycle or labelled parts. A page can have both: a photo of the real thing and a drawing of how to do it. Use commons_search, LOOK at the candidates, and choose one only if it clearly and correctly shows the point, reads well printed small, and is right for a child. Give its exact file name in "photo". Never choose one you have not been shown.
 - A drawing when the picture must show a step, a direction of movement, an arrangement, a cycle or labelled parts. Base it on what you read and on real pictures you looked at, so the shapes, positions and directions are right. For any technique with a tool or a risk, the drawing must show exactly how it is safely done in practice: which hand holds what, where the edge, point or hot part faces, and which way it moves.
 - A caption says what to notice.
 
@@ -349,8 +350,9 @@ async function review(api, req, draft) {
 
 /** Rewrite one cached page with a parent's notes; keeps the old one if the rewrite fails. */
 export async function rewriteEntry(db, { badge, level, text, optional, tone, voice, comments, write = writeEntry }) {
-  const previous = getCached(db, badge.id, text, voice);
-  const entry = await write({ badge, level, text, optional, tone, previous: previous || {}, comments });
+  // With no comments it is written fresh, as if for the first time.
+  const previous = comments?.length ? getCached(db, badge.id, text, voice) || {} : undefined;
+  const entry = await write({ badge, level, text, optional, tone, previous, comments: comments || [] });
   if (!entry || entry.kind === 'none') throw new Error('the rewrite came back empty');
   putCached(db, badge.id, text, voice, entry);
   // Guide remarks rewritten in a family's flavor were for the old page.

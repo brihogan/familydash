@@ -106,10 +106,15 @@ export default function PageComments({ reportId, frame, ready, onRewrite }) {
   };
   const remove = async (c) => { await printApi.removeComment(reportId, c.id).catch(() => {}); load(); };
   const pages = new Set(comments.map((c) => c.ref)).size;
-  const rewrite = async () => {
+  const rewrite = async (all = false) => {
+    if (all) {
+      const n = frame.current?.contentDocument?.querySelectorAll('.teach[data-ref]').length || 0;
+      if (!window.confirm(`Rewrite all ${n} learning page${n === 1 ? '' : 's'} in this report from scratch, looking everything up again${comments.length ? ' (and using your comments)' : ''}? `
+        + `That is about $${(n * 0.15).toFixed(2)} of AI use and a minute or two a page.`)) return;
+    }
     setBusy(true); setError('');
     try {
-      await printApi.rewrite(reportId);
+      await printApi.rewrite(reportId, all);
       setOn(false); setDraft(null);
       onRewrite();
     } catch (e) { setError(e?.response?.data?.error || 'Could not start the rewrite.'); } finally { setBusy(false); }
@@ -125,9 +130,14 @@ export default function PageComments({ reportId, frame, ready, onRewrite }) {
           <FontAwesomeIcon icon={faCommentDots} className="mr-2" />{on ? 'Done commenting' : 'Comment on learning pages'}
         </button>
         {on && <span className="text-xs text-gray-500 dark:text-gray-400">Click any paragraph, drawing, photo or list item on a learning page to say what’s wrong with it.</span>}
+        <button type="button" onClick={() => rewrite(true)} disabled={busy}
+          className={`ml-auto px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40`}
+          title="Write every learning page in this report again, with fresh lookups and pictures">
+          Rewrite all learning pages
+        </button>
         {comments.length > 0 && (
-          <button type="button" onClick={rewrite} disabled={busy}
-            className="ml-auto px-3 py-1.5 rounded-lg text-sm font-semibold bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">
+          <button type="button" onClick={() => rewrite(false)} disabled={busy}
+            className="px-3 py-1.5 rounded-lg text-sm font-semibold bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">
             <FontAwesomeIcon icon={faWandMagicSparkles} className="mr-2" />
             Rewrite {pages} page{pages === 1 ? '' : 's'} with my comments
           </button>

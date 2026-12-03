@@ -253,6 +253,24 @@ describe('learning pages', () => {
     expect((await request(app).get(`/api/print/reports/${r.id}/comments`).set(as(fam.parentToken))).body.comments).toEqual([]);
   });
 
+  it('rewrites every learning page in a report from scratch when asked', async () => {
+    const { badge, opts } = seedBadge();
+    await enroll(fam.parentToken, kid.id, badge.id, opts);
+    const r = createPackReport(db, { familyId: fam.family.id, createdBy: fam.parent.id, person: { id: kid.id, name: kid.name },
+      options: { includeTeaching: true }, write: async (req) => entry(`Old: ${req.text.slice(0, 20)}`) });
+    await r.started;
+    const { rewriteWithComments } = await import('../src/services/badgePrint/reports.js');
+    const asked = [];
+    const job = rewriteWithComments(db, db.prepare('SELECT * FROM print_reports WHERE id = ?').get(r.id),
+      { all: true, write: async (req) => { asked.push(req); return entry(`Fresh: ${req.text.slice(0, 20)}`); } });
+    expect(job.pages).toBe(3);
+    await job.started;
+    expect(asked.every((q) => q.previous === undefined && q.comments.length === 0)).toBe(true);   // written as if new
+    const after = db.prepare('SELECT html, notes FROM print_reports WHERE id = ?').get(r.id);
+    expect(after.html).not.toContain('Old: ');
+    expect(JSON.parse(after.notes)).toContain('Rewrote 3 pages.');
+  });
+
   it('keeps a real picture only from the teaching folder, with its credit, and the sources it was checked against', () => {
     const e = sanitizeEntry({ kind: 'learn', title: 'Maps', body: ['A map.'], sources: ['Orienteering map'],
       photos: [{ src: 'teaching/0123456789abcdef0123.jpg', caption: 'A real map', credit: 'Someone, CC BY-SA 3.0, via Wikimedia Commons' }] });

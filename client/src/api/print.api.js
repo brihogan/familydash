@@ -13,5 +13,5 @@ export const printApi = {
   comments:      (id) => client.get(`/print/reports/${id}/comments`).then((r) => r.data.comments),
   addComment:    (id, body) => client.post(`/print/reports/${id}/comments`, body).then((r) => r.data),
   removeComment: (id, cid) => client.delete(`/print/reports/${id}/comments/${cid}`).then((r) => r.data),
-  rewrite:       (id) => client.post(`/print/reports/${id}/rewrite`).then((r) => r.data),
+  rewrite:       (id, all = false) => client.post(`/print/reports/${id}/rewrite`, { all }).then((r) => r.data),
 };

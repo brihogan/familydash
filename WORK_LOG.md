@@ -2,6 +2,14 @@
 
 ## Session Start: 2026-12-02 07:57 EST (morning)
 
+### 2026-12-03 — More Commons photos; rewrite all learning pages
+
+- Prompt: before any picture the writer must search Commons (twice if the first
+  finds nothing) and draw only when no real picture shows the point or it must
+  show steps/directions. Rice "4 types" now gets a real photo plus a drawing.
+- Report viewer: "Rewrite all learning pages" rewrites every page in a report
+  from scratch (comments included), for pages written before the lookups.
+
 ### 2026-12-03 — Learning pages grounded in Wikipedia, Commons photos, parent comments
 
 - The page writer has tools (sources.js): wikipedia_search, wikipedia_read and

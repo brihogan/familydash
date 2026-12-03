@@ -208,7 +208,8 @@ router.post('/reports/:id/rewrite', (req, res, next) => {
     if (!t.ok) throw fail(403, t.why);
     const busy = db.prepare(`SELECT COUNT(*) AS n FROM print_reports WHERE family_id = ? AND status = 'running'`).get(req.user.familyId).n;
     if (busy) throw fail(409, 'A report is already being written. Wait for it to finish, then rewrite.');
-    const { pages } = rewriteWithComments(db, r);
+    const all = !!req.body?.all;      // every learning page, not only the commented ones
+    const { pages } = rewriteWithComments(db, r, { all });
     res.status(202).json({ ...publicRow(db.prepare('SELECT * FROM print_reports WHERE id = ?').get(r.id)), pages });
   } catch (e) { next(e); }
 });
